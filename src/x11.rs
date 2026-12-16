@@ -4,7 +4,8 @@ use x11rb::connection::Connection;
 use x11rb::errors::{ConnectError, ConnectionError, ReplyError};
 use x11rb::protocol::ErrorKind;
 use x11rb::protocol::xproto::{
-    Atom, AtomEnum, ConnectionExt as _, GetPropertyReply, Window as XWindow,
+    Atom, AtomEnum, ClientMessageEvent, ConnectionExt as _, EventMask, GetPropertyReply,
+    Window as XWindow,
 };
 use x11rb::rust_connection::RustConnection;
 
@@ -14,11 +15,20 @@ x11rb::atom_manager! {
         _NET_WM_NAME,
         _NET_WM_PID,
         _NET_WM_DESKTOP,
+        _NET_WM_STATE,
+        _NET_WM_STATE_MAXIMIZED_VERT,
+        _NET_WM_STATE_MAXIMIZED_HORZ,
+        _NET_MOVERESIZE_WINDOW,
         UTF8_STRING,
     }
 }
 
 const ALL_DESKTOPS: u32 = 0xFFFF_FFFF;
+const SOURCE_PAGER: u32 = 2;
+const STATIC_GRAVITY: u32 = 10;
+const MOVE_X_Y_WIDTH_HEIGHT: u32 = 0xF00;
+const STATE_REMOVE: u32 = 0;
+const STATE_ADD: u32 = 1;
 
 /// Position on the screen (top-left corner, relative to the root window) and size.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -40,6 +50,16 @@ pub struct Window {
     /// The workspace, or `None` when the window is on all of them or the manager does not say.
     pub desktop: Option<u32>,
     pub geometry: Geometry,
+    pub maximized: bool,
+}
+
+/// Where a window should go back to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Placement {
+    pub geometry: Geometry,
+    /// The workspace, or `None` to leave it where the window manager put it.
+    pub desktop: Option<u32>,
+    pub maximized: bool,
 }
 
 /// Why the X server could not be read.
@@ -127,6 +147,65 @@ impl X11 {
         Ok(windows)
     }
 
+    /// Asks the window manager to move window `id` to `target`, as a pager would.
+    ///
+    /// The workspace is set first; a maximized window is unmaximized before it is moved,
+    /// since window managers ignore moves of maximized windows, and maximized last.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the connection breaks or the server rejects a request.
+    pub fn place(&self, id: u32, target: &Placement) -> Result<(), Error> {
+        if let Some(desktop) = target.desktop {
+            self.request(
+                id,
+                self.atoms._NET_WM_DESKTOP,
+                [desktop, SOURCE_PAGER, 0, 0, 0],
+            )?;
+        }
+        if !target.maximized {
+            self.set_maximized(id, STATE_REMOVE)?;
+        }
+        let g = target.geometry;
+        let flags = STATIC_GRAVITY | MOVE_X_Y_WIDTH_HEIGHT | SOURCE_PAGER << 12;
+        self.request(
+            id,
+            self.atoms._NET_MOVERESIZE_WINDOW,
+            [
+                flags,
+                u32::from_ne_bytes(g.x.to_ne_bytes()),
+                u32::from_ne_bytes(g.y.to_ne_bytes()),
+                g.width,
+                g.height,
+            ],
+        )?;
+        if target.maximized {
+            self.set_maximized(id, STATE_ADD)?;
+        }
+        Ok(())
+    }
+
+    fn set_maximized(&self, id: XWindow, action: u32) -> Result<(), Error> {
+        let (vert, horz) = (
+            self.atoms._NET_WM_STATE_MAXIMIZED_VERT,
+            self.atoms._NET_WM_STATE_MAXIMIZED_HORZ,
+        );
+        self.request(
+            id,
+            self.atoms._NET_WM_STATE,
+            [action, vert, horz, SOURCE_PAGER, 0],
+        )
+    }
+
+    fn request(&self, id: XWindow, kind: Atom, data: [u32; 5]) -> Result<(), Error> {
+        let mask = EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY;
+        let event = ClientMessageEvent::new(32, id, kind, data);
+        self.conn
+            .send_event(false, self.root, mask, event)?
+            .check()?;
+        Ok(())
+    }
+
     fn window(&self, id: XWindow) -> Result<Window, Error> {
         let size = self.conn.get_geometry(id)?.reply()?;
         let origin = self
@@ -160,6 +239,7 @@ impl X11 {
             desktop: self
                 .cardinal(id, self.atoms._NET_WM_DESKTOP)?
                 .filter(|&d| d != ALL_DESKTOPS),
+            maximized: self.is_maximized(id)?,
             geometry: Geometry {
                 x: origin.dst_x.into(),
                 y: origin.dst_y.into(),
@@ -167,6 +247,13 @@ impl X11 {
                 height: size.height.into(),
             },
         })
+    }
+
+    fn is_maximized(&self, id: XWindow) -> Result<bool, Error> {
+        let state = self.property(id, self.atoms._NET_WM_STATE, AtomEnum::ATOM.into())?;
+        let atoms: Vec<Atom> = state.value32().map(Iterator::collect).unwrap_or_default();
+        Ok(atoms.contains(&self.atoms._NET_WM_STATE_MAXIMIZED_VERT)
+            && atoms.contains(&self.atoms._NET_WM_STATE_MAXIMIZED_HORZ))
     }
 
     fn cardinal(&self, id: XWindow, name: Atom) -> Result<Option<u32>, Error> {
