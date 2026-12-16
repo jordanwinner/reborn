@@ -61,78 +61,62 @@ fn window(conn: &impl Connection, root: Window, x: i16, y: i16, width: u16, heig
     id
 }
 
+fn set_text(conn: &impl Connection, id: Window, name: &str, kind: &str, value: &[u8]) {
+    let (name, kind) = (atom(conn, name), atom(conn, kind));
+    conn.change_property8(PropMode::REPLACE, id, name, kind, value)
+        .expect("text property");
+}
+
+fn set_cardinal(conn: &impl Connection, id: Window, name: &str, value: u32) {
+    let name = atom(conn, name);
+    conn.change_property32(PropMode::REPLACE, id, name, AtomEnum::CARDINAL, &[value])
+        .expect("cardinal property");
+}
+
 #[test]
 #[ignore = "needs an X server: run with `xvfb-run -a cargo test -- --ignored`"]
 fn lists_the_windows_announced_by_the_window_manager() {
     let (conn, screen) = x11rb::connect(None).expect("an X server is running");
     let root = conn.setup().roots[screen].root;
-    let utf8 = atom(&conn, "UTF8_STRING");
 
     let editor = window(&conn, root, 100, 50, 400, 300);
-    conn.change_property8(
-        PropMode::REPLACE,
+    set_text(
+        &conn,
         editor,
-        AtomEnum::WM_CLASS,
-        AtomEnum::STRING,
+        "WM_CLASS",
+        "STRING",
         b"reborn-test\0RebornTest\0",
-    )
-    .expect("WM_CLASS");
-    conn.change_property8(
-        PropMode::REPLACE,
+    );
+    set_text(
+        &conn,
         editor,
-        atom(&conn, "_NET_WM_NAME"),
-        utf8,
+        "_NET_WM_NAME",
+        "UTF8_STRING",
         "Éditeur — notes".as_bytes(),
-    )
-    .expect("_NET_WM_NAME");
-    conn.change_property32(
-        PropMode::REPLACE,
-        editor,
-        atom(&conn, "_NET_WM_PID"),
-        AtomEnum::CARDINAL,
-        &[4242],
-    )
-    .expect("_NET_WM_PID");
-    conn.change_property32(
-        PropMode::REPLACE,
-        editor,
-        atom(&conn, "_NET_WM_DESKTOP"),
-        AtomEnum::CARDINAL,
-        &[2],
-    )
-    .expect("_NET_WM_DESKTOP");
+    );
+    set_cardinal(&conn, editor, "_NET_WM_PID", 4242);
+    set_cardinal(&conn, editor, "_NET_WM_DESKTOP", 2);
 
     let sticky = window(&conn, root, 0, 0, 50, 20);
-    conn.change_property8(
-        PropMode::REPLACE,
-        sticky,
-        AtomEnum::WM_NAME,
-        AtomEnum::STRING,
-        b"legacy title",
-    )
-    .expect("WM_NAME");
-    conn.change_property32(
-        PropMode::REPLACE,
-        sticky,
-        atom(&conn, "_NET_WM_DESKTOP"),
-        AtomEnum::CARDINAL,
-        &[0xFFFF_FFFF],
-    )
-    .expect("sticky desktop");
+    set_text(&conn, sticky, "WM_NAME", "STRING", b"legacy title");
+    set_cardinal(&conn, sticky, "_NET_WM_DESKTOP", 0xFFFF_FFFF);
 
     let vanished = conn.generate_id().expect("an id never created");
+    let client_list = atom(&conn, "_NET_CLIENT_LIST");
     conn.change_property32(
         PropMode::REPLACE,
         root,
-        atom(&conn, "_NET_CLIENT_LIST"),
+        client_list,
         AtomEnum::WINDOW,
         &[editor, vanished, sticky],
     )
     .expect("_NET_CLIENT_LIST");
     conn.sync().expect("server caught up");
 
-    let session = x11::X11::connect(None).expect("reborn connects to the same display");
-    let windows = session.windows().expect("windows are listed");
+    let windows = x11::X11::connect(None)
+        .expect("reborn connects to the same display")
+        .windows()
+        .expect("windows are listed");
 
     assert_eq!(
         windows.len(),
