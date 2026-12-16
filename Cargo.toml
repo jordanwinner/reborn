@@ -1,0 +1,27 @@
+[package]
+name = "reborn"
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.85"
+license = "GPL-3.0-or-later"
+description = "Bring your Linux session back after any crash, power cut or forced shutdown"
+repository = "https://github.com/pro1gramer-hic/reborn"
+readme = "README.md"
+keywords = ["linux", "session", "restore", "desktop", "wayland"]
+categories = ["command-line-utilities"]
+
+[lints.rust]
+dead_code = "deny"
+unused = { level = "deny", priority = -1 }
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
