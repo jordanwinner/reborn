@@ -4,8 +4,8 @@ use x11rb::connection::Connection;
 use x11rb::errors::{ConnectError, ConnectionError, ReplyError};
 use x11rb::protocol::ErrorKind;
 use x11rb::protocol::xproto::{
-    Atom, AtomEnum, ClientMessageEvent, ConnectionExt as _, EventMask, GetPropertyReply,
-    Window as XWindow,
+    Atom, AtomEnum, ChangeWindowAttributesAux, ClientMessageEvent, ConnectionExt as _, EventMask,
+    GetPropertyReply, Window as XWindow,
 };
 use x11rb::rust_connection::RustConnection;
 
@@ -129,12 +129,7 @@ impl X11 {
     /// Fails if the connection breaks or the server answers with an error other than
     /// a missing window.
     pub fn windows(&self) -> Result<Vec<Window>, Error> {
-        let list = self.property(
-            self.root,
-            self.atoms._NET_CLIENT_LIST,
-            AtomEnum::WINDOW.into(),
-        )?;
-        let ids: Vec<u32> = list.value32().map(Iterator::collect).unwrap_or_default();
+        let ids = self.client_ids()?;
         let mut windows = Vec::with_capacity(ids.len());
         for id in ids {
             match self.window(id) {
@@ -145,6 +140,39 @@ impl X11 {
             }
         }
         Ok(windows)
+    }
+
+    /// Asks to be told about windows being opened, closed, moved, resized or sent to another
+    /// workspace. Call it again after each change so that new windows are watched too.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the connection breaks or the server rejects a request.
+    pub fn subscribe(&self) -> Result<(), Error> {
+        let root = ChangeWindowAttributesAux::new()
+            .event_mask(EventMask::PROPERTY_CHANGE | EventMask::SUBSTRUCTURE_NOTIFY);
+        self.conn
+            .change_window_attributes(self.root, &root)?
+            .check()?;
+        let client = ChangeWindowAttributesAux::new()
+            .event_mask(EventMask::PROPERTY_CHANGE | EventMask::STRUCTURE_NOTIFY);
+        for id in self.client_ids()? {
+            match self.conn.change_window_attributes(id, &client)?.check() {
+                Err(ReplyError::X11Error(e)) if e.error_kind == ErrorKind::Window => {}
+                other => other?,
+            }
+        }
+        Ok(())
+    }
+
+    /// Sleeps until the X server reports something that may have changed the session.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the connection to the X server is lost, for instance at logout.
+    pub fn next_change(&self) -> Result<(), Error> {
+        self.conn.wait_for_event()?;
+        Ok(())
     }
 
     /// Asks the window manager to move window `id` to `target`, as a pager would.
@@ -247,6 +275,15 @@ impl X11 {
                 height: size.height.into(),
             },
         })
+    }
+
+    fn client_ids(&self) -> Result<Vec<XWindow>, Error> {
+        let list = self.property(
+            self.root,
+            self.atoms._NET_CLIENT_LIST,
+            AtomEnum::WINDOW.into(),
+        )?;
+        Ok(list.value32().map(Iterator::collect).unwrap_or_default())
     }
 
     fn is_maximized(&self, id: XWindow) -> Result<bool, Error> {
