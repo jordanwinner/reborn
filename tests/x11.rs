@@ -96,6 +96,13 @@ fn lists_the_windows_announced_by_the_window_manager() {
     );
     set_cardinal(&conn, editor, "_NET_WM_PID", 4242);
     set_cardinal(&conn, editor, "_NET_WM_DESKTOP", 2);
+    let maximized = [
+        atom(&conn, "_NET_WM_STATE_MAXIMIZED_VERT"),
+        atom(&conn, "_NET_WM_STATE_MAXIMIZED_HORZ"),
+    ];
+    let state = atom(&conn, "_NET_WM_STATE");
+    conn.change_property32(PropMode::REPLACE, editor, state, AtomEnum::ATOM, &maximized)
+        .expect("_NET_WM_STATE");
 
     let sticky = window(&conn, root, 0, 0, 50, 20);
     set_text(&conn, sticky, "WM_NAME", "STRING", b"legacy title");
@@ -142,6 +149,10 @@ fn lists_the_windows_announced_by_the_window_manager() {
     );
     assert_eq!(first.pid, Some(4242), "pid from _NET_WM_PID");
     assert_eq!(first.desktop, Some(2), "workspace from _NET_WM_DESKTOP");
+    assert!(
+        first.maximized,
+        "maximized in both directions from _NET_WM_STATE"
+    );
     assert_eq!(
         first.geometry,
         Geometry {
