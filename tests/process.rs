@@ -179,3 +179,23 @@ fn a_secret_flag_followed_by_another_flag_masks_nothing_else() {
         "a flag is never mistaken for a value"
     );
 }
+
+#[test]
+fn reads_the_current_process_from_the_real_proc() {
+    let me =
+        process::read(Path::new("/proc"), std::process::id()).expect("our own process is readable");
+    assert_eq!(
+        me.exe,
+        std::env::current_exe().expect("current exe"),
+        "exe matches the running binary"
+    );
+    assert_eq!(
+        me.cwd,
+        std::env::current_dir().expect("current dir"),
+        "cwd matches the working directory"
+    );
+    assert!(
+        !me.args.is_empty(),
+        "a running process has at least its program name"
+    );
+}
