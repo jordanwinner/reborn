@@ -62,3 +62,37 @@ fn the_autostart_entry_starts_the_daemon_where_systemd_does_not() {
         assert!(has(&entry, line), "missing: {line}");
     }
 }
+
+fn pkgver(pkgbuild: &str) -> Option<&str> {
+    pkgbuild
+        .lines()
+        .find_map(|line| line.strip_prefix("pkgver="))
+}
+
+#[test]
+fn every_package_carries_the_version_of_the_crate() {
+    let version = env!("CARGO_PKG_VERSION");
+    for pkgbuild in ["aur/reborn/PKGBUILD", "aur/reborn-bin/PKGBUILD"] {
+        assert_eq!(pkgver(&file(pkgbuild)), Some(version), "{pkgbuild}");
+    }
+    let changelog = fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/debian/changelog"))
+        .expect("the Debian changelog");
+    assert!(
+        changelog.starts_with(&format!("reborn ({version}-")),
+        "the first entry of debian/changelog is for {version}"
+    );
+}
+
+#[test]
+fn the_arch_packages_leave_enabling_the_service_to_the_user() {
+    let install = file("aur/reborn.install");
+    assert!(
+        !install.contains("systemctl --global enable"),
+        "Arch packages never enable a service themselves"
+    );
+    assert!(
+        install.contains("systemctl --user enable reborn.service"),
+        "but they tell how"
+    );
+    assert!(install.contains("reborn banner"));
+}
