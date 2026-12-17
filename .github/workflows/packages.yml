@@ -1,6 +1,6 @@
 name: packages
 
-# Builds the .deb and the .rpm of reborn for each architecture, with a static (musl) binary so that it
+# Builds the .deb, the .rpm and the tarball of reborn for each architecture, with a static (musl) binary so that it
 # installs on any Debian or Ubuntu still supported, whatever its C library.
 
 on:
@@ -27,6 +27,7 @@ jobs:
       - run: cargo install --locked cargo-generate-rpm --version 0.21.1
       - run: cargo deb --locked --target "$(uname -m)-unknown-linux-musl"
       - run: cargo generate-rpm --target "$(uname -m)-unknown-linux-musl"
+      - run: sh .github/scripts/tarball.sh "target/$(uname -m)-unknown-linux-musl/release/reborn" "$(uname -m)" tarball
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: deb-${{ matrix.runner }}
@@ -36,4 +37,9 @@ jobs:
         with:
           name: rpm-${{ matrix.runner }}
           path: target/*/generate-rpm/*.rpm
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tarball-${{ matrix.runner }}
+          path: tarball/*.tar.gz
           if-no-files-found: error
