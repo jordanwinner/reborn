@@ -74,9 +74,8 @@ fn serve(bus: &Bus, placed: bool, changes: usize, seen: &Mutex<Vec<(String, Vec<
             "Place" => bus.reply(&call, &[Value::Bool(placed)]),
             "Watch" => {
                 bus.reply(&call, &[]).expect("replied");
-                let Some(Value::Str(watcher)) = call.args().first().cloned() else {
-                    panic!("the watcher names itself")
-                };
+                assert!(call.args().is_empty(), "the bus tells who is watching");
+                let watcher = call.sender().to_owned();
                 for _ in 0..changes {
                     bus.call(&watcher, "/reborn", "org.reborn.Reborn", "changed", &[])
                         .expect("the watcher answers");
