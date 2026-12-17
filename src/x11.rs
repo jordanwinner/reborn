@@ -3,6 +3,7 @@ use std::fmt;
 use x11rb::connection::Connection;
 use x11rb::errors::{ConnectError, ConnectionError, ReplyError};
 use x11rb::protocol::ErrorKind;
+use x11rb::protocol::randr::ConnectionExt as _;
 use x11rb::protocol::xproto::{
     Atom, AtomEnum, ChangeWindowAttributesAux, ClientMessageEvent, ConnectionExt as _, EventMask,
     GetPropertyReply, Window as XWindow,
@@ -30,14 +31,8 @@ const MOVE_X_Y_WIDTH_HEIGHT: u32 = 0xF00;
 const STATE_REMOVE: u32 = 0;
 const STATE_ADD: u32 = 1;
 
-/// Position on the screen (top-left corner, relative to the root window) and size.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Geometry {
-    pub x: i32,
-    pub y: i32,
-    pub width: u32,
-    pub height: u32,
-}
+pub use crate::screen::Geometry;
+use crate::screen::Monitor;
 
 /// A top-level window as announced by the window manager.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -140,6 +135,32 @@ impl X11 {
             }
         }
         Ok(windows)
+    }
+
+    /// The active monitors, as `RandR` describes them.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the connection breaks or the server lacks `RandR` 1.5.
+    pub fn monitors(&self) -> Result<Vec<Monitor>, Error> {
+        let reply = self.conn.randr_get_monitors(self.root, true)?.reply()?;
+        reply
+            .monitors
+            .into_iter()
+            .map(|m| {
+                let name = self.conn.get_atom_name(m.name)?.reply()?.name;
+                Ok(Monitor {
+                    name: String::from_utf8_lossy(&name).into_owned(),
+                    area: Geometry {
+                        x: m.x.into(),
+                        y: m.y.into(),
+                        width: m.width.into(),
+                        height: m.height.into(),
+                    },
+                    primary: m.primary,
+                })
+            })
+            .collect()
     }
 
     /// Asks to be told about windows being opened, closed, moved, resized or sent to another
