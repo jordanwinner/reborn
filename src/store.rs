@@ -1,13 +1,18 @@
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
 const PREFIX: &str = "snapshot-";
 const TEMP_PREFIX: &str = ".snapshot-";
 const TEMP_SUFFIX: &str = ".tmp";
+const WRITABLE_BY_OTHERS: u32 = 0o022;
 
 /// Snapshots on disk, written so that a power cut can never leave a broken one behind.
+///
+/// The directory and every snapshot must be the user's own, not writable by anyone else
+/// and not symbolic links; otherwise reading and writing are refused with
+/// [`io::ErrorKind::PermissionDenied`], so another account can never plant a session.
 pub struct Store {
     dir: PathBuf,
     keep: usize,
@@ -30,12 +35,14 @@ impl Store {
     ///
     /// # Errors
     ///
-    /// Fails if the directory cannot be created or any file cannot be written, flushed or renamed.
+    /// Fails if the directory is not private to the user, cannot be created, or any file
+    /// cannot be written, flushed or renamed.
     pub fn save(&self, content: &[u8]) -> io::Result<PathBuf> {
         fs::DirBuilder::new()
             .recursive(true)
             .mode(0o700)
             .create(&self.dir)?;
+        ensure_private(&self.dir, true)?;
         let seq = self.sequences()?.last().map_or(0, |last| last + 1);
         let temp = self
             .dir
@@ -60,12 +67,19 @@ impl Store {
     ///
     /// # Errors
     ///
-    /// Fails if the directory exists but cannot be listed, or the snapshot cannot be read.
+    /// Fails if the directory or the snapshot is not private to the user, or cannot be read.
     pub fn latest(&self) -> io::Result<Option<Vec<u8>>> {
-        match self.sequences()?.last() {
-            Some(seq) => fs::read(self.dir.join(format!("{PREFIX}{seq:020}"))).map(Some),
-            None => Ok(None),
+        match fs::symlink_metadata(&self.dir) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(e),
+            Ok(_) => ensure_private(&self.dir, true)?,
         }
+        let Some(seq) = self.sequences()?.last().copied() else {
+            return Ok(None);
+        };
+        let path = self.dir.join(format!("{PREFIX}{seq:020}"));
+        ensure_private(&path, false)?;
+        fs::read(path).map(Some)
     }
 
     fn sequences(&self) -> io::Result<Vec<u64>> {
@@ -109,5 +123,30 @@ impl Store {
             }
         }
         Ok(())
+    }
+}
+
+fn ensure_private(path: &Path, directory: bool) -> io::Result<()> {
+    let meta = fs::symlink_metadata(path)?;
+    let expected_kind = if directory {
+        meta.is_dir()
+    } else {
+        meta.is_file()
+    };
+    let problem = if !expected_kind {
+        Some("is a link or not the expected kind of file")
+    } else if meta.uid() != fs::metadata("/proc/self")?.uid() {
+        Some("belongs to another user")
+    } else if meta.mode() & WRITABLE_BY_OTHERS != 0 {
+        Some("can be changed by other users")
+    } else {
+        None
+    };
+    match problem {
+        Some(why) => Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            format!("{}: {why}", path.display()),
+        )),
+        None => Ok(()),
     }
 }
