@@ -31,3 +31,24 @@ rustix = { version = "1", features = ["fs", "process"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 x11rb = { version = "0.14", features = ["randr"] }
+
+[package.metadata.deb]
+maintainer = "pro1gramer-hic <229914866+pro1gramer-hic@users.noreply.github.com>"
+copyright = "2026, pro1gramer-hic and the reborn contributors"
+section = "utils"
+priority = "optional"
+depends = "$auto"
+extended-description = """\
+reborn saves your desktop session continuously and, after a crash, a power cut or a \
+forced shutdown, starts your applications again and puts their windows back on the \
+right screen and workspace. It works on X11, GNOME, KDE Plasma, Sway, Hyprland and other \
+wlroots compositors."""
+maintainer-scripts = "debian/"
+assets = [
+    ["target/release/reborn", "usr/bin/", "755"],
+    ["dist/systemd/reborn.service", "usr/lib/systemd/user/", "644"],
+    ["dist/autostart/reborn.desktop", "etc/xdg/autostart/", "644"],
+    ["extension/reborn@pro1gramer-hic.github.io/*", "usr/share/gnome-shell/extensions/reborn@pro1gramer-hic.github.io/", "644"],
+    ["README.md", "usr/share/doc/reborn/", "644"],
+    ["docs/adapters.md", "usr/share/doc/reborn/", "644"],
+]
