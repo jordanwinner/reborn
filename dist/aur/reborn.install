@@ -1,0 +1,8 @@
+post_install() {
+    reborn banner
+    echo "To start reborn with the graphical session, each user runs once:"
+    echo "  systemctl --user enable reborn.service"
+    echo "Sessions without systemd start it from /etc/xdg/autostart."
+    echo "GNOME: log out and back in, then run"
+    echo "  gnome-extensions enable reborn@pro1gramer-hic.github.io"
+}
