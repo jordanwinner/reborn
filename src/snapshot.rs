@@ -28,6 +28,9 @@ pub struct App {
     /// The command line, with secrets masked.
     pub args: Vec<String>,
     pub cwd: PathBuf,
+    /// The folders its shells were working in, for a terminal.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub folders: Vec<PathBuf>,
     pub windows: Vec<SavedWindow>,
 }
 
