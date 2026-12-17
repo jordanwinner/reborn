@@ -7,6 +7,7 @@ use std::process::{Command, Stdio};
 use serde::{Deserialize, Serialize};
 
 use crate::desktop::Index;
+use crate::reopening;
 use crate::screen::{self, Monitor, Placement, Window};
 use crate::session::Previous;
 use crate::snapshot::Snapshot;
@@ -25,6 +26,8 @@ pub struct Launch {
     pub command: Vec<String>,
     /// The saved working directory, if it still exists.
     pub cwd: Option<PathBuf>,
+    /// The saved title of each window, in the order of `windows`.
+    pub titles: Vec<Option<String>>,
     pub windows: Vec<Placement>,
 }
 
@@ -69,6 +72,7 @@ pub fn plan(
                 .push(Skipped::NotInstalled(app.desktop_id.clone()));
             continue;
         }
+        let titles: Vec<Option<String>> = app.windows.iter().map(|w| w.title.clone()).collect();
         let windows: Vec<Placement> = app
             .windows
             .iter()
@@ -81,24 +85,26 @@ pub fn plan(
                 ..w.placement
             })
             .collect();
-        let launch = |command: Vec<String>, windows: Vec<Placement>| Launch {
+        let launch = |command: Vec<String>, titles: Vec<Option<String>>, windows| Launch {
             desktop_id: app.desktop_id.clone(),
             name: app.name.clone(),
             command,
             cwd: app.cwd.is_dir().then(|| app.cwd.clone()),
+            titles,
             windows,
         };
         match terminal::folder_option(&app.desktop_id) {
-            Some(_) if windows.is_empty() => plan.launches.push(launch(command, windows)),
+            Some(_) if windows.is_empty() => plan.launches.push(launch(command, titles, windows)),
             Some(option) => {
-                for (number, window) in windows.into_iter().enumerate() {
+                for (number, (title, window)) in titles.into_iter().zip(windows).enumerate() {
                     let mut command = command.clone();
                     let folder = app.folders.get(number).filter(|folder| folder.is_dir());
                     command.extend(folder.map(|f| format!("{option}={}", f.display())));
-                    plan.launches.push(launch(command, vec![window]));
+                    plan.launches
+                        .push(launch(command, vec![title], vec![window]));
                 }
             }
-            None => plan.launches.push(launch(command, windows)),
+            None => plan.launches.push(launch(command, titles, windows)),
         }
     }
     plan
@@ -171,8 +177,45 @@ pub fn quarantine(path: &Path, desktop_id: &str) -> io::Result<()> {
 
 /// Gives the windows that appear after a restore the places saved for their application.
 pub struct Assigner {
-    pending: Vec<(String, VecDeque<Placement>)>,
+    pending: Vec<Pending>,
     seen: HashSet<u64>,
+}
+
+/// The saved windows of one launch still waiting for a window.
+#[derive(Debug)]
+struct Pending {
+    desktop_id: String,
+    /// Whether the application reopens its own windows, which are then known by title only.
+    reopening: bool,
+    places: VecDeque<(Option<String>, Placement)>,
+}
+
+impl Pending {
+    fn of(launch: &Launch) -> Self {
+        let reopening = reopening::reopens_its_windows(&launch.desktop_id);
+        let titles = launch.titles.iter().cloned().chain(std::iter::repeat(None));
+        Self {
+            desktop_id: launch.desktop_id.clone(),
+            reopening,
+            places: titles
+                .zip(launch.windows.iter().copied())
+                .filter(|(title, _)| !reopening || title.is_some())
+                .collect(),
+        }
+    }
+
+    /// The place for `window`: the next one, or for an application that reopens its own
+    /// windows, the one with its title.
+    fn take(&mut self, window: &Window) -> Option<Placement> {
+        let number = if self.reopening {
+            self.places
+                .iter()
+                .position(|(title, _)| title.is_some() && *title == window.title)?
+        } else {
+            0
+        };
+        self.places.remove(number).map(|(_, place)| place)
+    }
 }
 
 impl Assigner {
@@ -180,10 +223,7 @@ impl Assigner {
     #[must_use]
     pub fn new(launches: &[Launch], existing: &HashSet<u64>) -> Self {
         Self {
-            pending: launches
-                .iter()
-                .map(|l| (l.desktop_id.clone(), l.windows.iter().copied().collect()))
-                .collect(),
+            pending: launches.iter().map(Pending::of).collect(),
             seen: existing.clone(),
         }
     }
@@ -192,7 +232,7 @@ impl Assigner {
     pub fn assign(&mut self, windows: &[Window], index: &Index) -> Vec<(u64, Placement)> {
         let mut placements = Vec::new();
         for window in windows {
-            if !self.seen.insert(window.id) {
+            if self.seen.contains(&window.id) {
                 continue;
             }
             let names: Vec<&str> = [window.class.as_deref(), window.instance.as_deref()]
@@ -200,13 +240,15 @@ impl Assigner {
                 .flatten()
                 .collect();
             let Some(entry) = index.find(&names, None) else {
+                self.seen.insert(window.id);
                 continue;
             };
-            let place = self
-                .pending
-                .iter_mut()
-                .filter(|(id, _)| *id == entry.id)
-                .find_map(|(_, places)| places.pop_front());
+            let mut pending = self.pending.iter_mut().filter(|p| p.desktop_id == entry.id);
+            let place = pending.find_map(|p| p.take(window));
+            let reopening = reopening::reopens_its_windows(&entry.id);
+            if place.is_some() || !reopening {
+                self.seen.insert(window.id);
+            }
             let in_place = |place: &Placement| {
                 window.geometry == place.geometry
                     && window.desktop == place.desktop
@@ -222,7 +264,7 @@ impl Assigner {
     /// Whether every saved window has been placed.
     #[must_use]
     pub fn done(&self) -> bool {
-        self.pending.iter().all(|(_, places)| places.is_empty())
+        self.pending.iter().all(|p| p.places.is_empty())
     }
 }
 
