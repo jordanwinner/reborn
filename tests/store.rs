@@ -232,3 +232,22 @@ fn a_store_directory_that_is_a_link_is_refused() {
         "the store directory itself is never a link"
     );
 }
+
+#[test]
+fn clearing_removes_only_snapshots_and_counts_them() {
+    let tmp = TempDir::new();
+    let store = Store::new(tmp.path(), 5);
+    assert_eq!(
+        Store::new(&tmp.path().join("missing"), 5)
+            .clear()
+            .expect("nothing to clear"),
+        0,
+        "a missing store is empty"
+    );
+    store.save(b"a").expect("save");
+    store.save(b"b").expect("save");
+    fs::write(tmp.path().join("notes.txt"), b"keep").expect("unrelated file");
+    assert_eq!(store.clear().expect("cleared"), 2, "both snapshots");
+    assert_eq!(store.latest().expect("readable"), None, "nothing left");
+    assert!(tmp.path().join("notes.txt").exists(), "other files stay");
+}
