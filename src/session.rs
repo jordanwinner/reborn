@@ -1,5 +1,6 @@
 use std::fs;
 use std::io;
+use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -46,10 +47,18 @@ impl Session {
     /// Starts a session during boot `boot_id` at `now` (seconds since the Unix epoch) and
     /// tells how the previous one ended.
     ///
+    /// The directory of the marker is created, private to the user, on the first session.
+    ///
     /// # Errors
     ///
-    /// Fails if the marker cannot be written.
+    /// Fails if the directory or the marker cannot be written.
     pub fn begin(&self, boot_id: &str, now: u64) -> io::Result<Previous> {
+        if let Some(dir) = self.path.parent() {
+            fs::DirBuilder::new()
+                .recursive(true)
+                .mode(0o700)
+                .create(dir)?;
+        }
         let previous = self.previous(boot_id);
         self.write(&Marker {
             running: true,
