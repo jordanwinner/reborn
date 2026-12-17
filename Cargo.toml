@@ -65,5 +65,5 @@ assets = [
     { source = "extension/reborn@pro1gramer-hic.github.io/*", dest = "/usr/share/gnome-shell/extensions/reborn@pro1gramer-hic.github.io/", mode = "644" },
     { source = "README.md", dest = "/usr/share/doc/reborn/README.md", mode = "644", doc = true },
     { source = "docs/adapters.md", dest = "/usr/share/doc/reborn/adapters.md", mode = "644", doc = true },
-    { source = "LICENSE", dest = "/usr/share/licenses/reborn/LICENSE", mode = "644", doc = true },
+    { source = "LICENSE", dest = "/usr/share/licenses/reborn/LICENSE", mode = "644" },
 ]
