@@ -1,0 +1,68 @@
+Name:           reborn
+Version:        0.0.1
+Release:        1%{?dist}
+Summary:        Brings your Linux session back after any crash, power cut or forced shutdown
+License:        GPL-3.0-or-later
+URL:            https://github.com/pro1gramer-hic/reborn
+Source0:        %{url}/archive/refs/tags/v%{version}/%{name}-%{version}.tar.gz
+# The crates of Cargo.lock, made with: cargo vendor --locked --versioned-dirs
+Source1:        %{name}-%{version}-vendor.tar.gz
+
+BuildRequires:  cargo >= 1.85
+BuildRequires:  rust >= 1.85
+BuildRequires:  systemd-rpm-macros
+
+%global extension reborn@pro1gramer-hic.github.io
+
+%description
+reborn saves your desktop session continuously and, after a crash, a power cut or a
+forced shutdown, starts your applications again and puts their windows back on the
+right screen and workspace. It works on X11, GNOME, KDE Plasma, Sway, Hyprland and
+other wlroots compositors.
+
+%prep
+%autosetup -a 1
+mkdir -p .cargo
+cat > .cargo/config.toml << 'CARGO'
+[source.crates-io]
+replace-with = "vendored-sources"
+
+[source.vendored-sources]
+directory = "vendor"
+CARGO
+
+%build
+cargo build --release --frozen --offline
+
+%install
+install -Dm755 target/release/reborn %{buildroot}%{_bindir}/reborn
+install -Dm644 dist/systemd/reborn.service %{buildroot}%{_userunitdir}/reborn.service
+install -Dm644 dist/autostart/reborn.desktop %{buildroot}%{_sysconfdir}/xdg/autostart/reborn.desktop
+install -Dm644 -t %{buildroot}%{_datadir}/gnome-shell/extensions/%{extension} extension/%{extension}/*
+
+%post
+if command -v systemctl >/dev/null 2>&1; then
+    systemctl --global enable reborn.service
+fi
+if [ "$1" -eq 1 ]; then
+    reborn banner
+    echo "reborn starts with your next session. GNOME: log out and back in, then run"
+    echo "  gnome-extensions enable %{extension}"
+fi
+
+%preun
+if [ "$1" -eq 0 ] && command -v systemctl >/dev/null 2>&1; then
+    systemctl --global disable reborn.service
+fi
+
+%files
+%license LICENSE
+%doc README.md docs/adapters.md
+%{_bindir}/reborn
+%{_userunitdir}/reborn.service
+%config(noreplace) %{_sysconfdir}/xdg/autostart/reborn.desktop
+%{_datadir}/gnome-shell/extensions/%{extension}/
+
+%changelog
+* Thu Dec 17 2026 pro1gramer-hic <229914866+pro1gramer-hic@users.noreply.github.com> - 0.0.1-1
+- First package
