@@ -2,7 +2,6 @@ use std::collections::HashSet;
 use std::fmt::Display;
 use std::fs;
 use std::io;
-use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::{Arc, mpsc};
@@ -91,7 +90,6 @@ impl Paths {
 }
 
 /// Runs the command line `args` (without the program name) and returns the exit code.
-#[must_use]
 pub fn main(args: &[String]) -> ExitCode {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let result = match args.as_slice() {
@@ -248,7 +246,7 @@ fn daemon(paths: &Paths) -> Result<(), String> {
     let events = Arc::clone(&watcher);
     thread::spawn(move || while events.next_change().is_ok() && tx.send(()).is_ok() {});
 
-    let user = fs::metadata(PROC).map_err(text)?.uid();
+    let user = crate::process::current_user().map_err(text)?;
     let store = paths.store();
     let mut last: Option<Snapshot> = None;
     let mut save = || -> Result<(), String> {
