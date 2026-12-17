@@ -1,0 +1,7 @@
+{
+  "uuid": "reborn@pro1gramer-hic.github.io",
+  "name": "reborn",
+  "description": "Lets reborn put your windows back where they were after a power cut or a crash. reborn reads and places windows through this extension, on the session bus only.",
+  "shell-version": ["45", "46", "47", "48", "49", "50"],
+  "url": "https://github.com/pro1gramer-hic/reborn"
+}
