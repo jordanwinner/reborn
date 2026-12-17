@@ -2,6 +2,7 @@ pub mod capture;
 pub mod debounce;
 pub mod desktop;
 pub mod process;
+pub mod restore;
 pub mod screen;
 pub mod session;
 pub mod snapshot;

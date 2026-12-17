@@ -275,3 +275,34 @@ fn data_dirs_use_the_xdg_variables() {
         "empty variables fall back to the defaults; no home means no user directory"
     );
 }
+
+#[test]
+fn the_command_drops_field_codes_and_keeps_quoted_arguments() {
+    let tmp = TempDir::new();
+    let sys = tmp.apps("sys");
+    entry(
+        &sys,
+        "code.desktop",
+        "Name=Code\nExec=\"/opt/my code/code\" --new-window %F --icon=%i 100%%",
+    );
+    entry(
+        &sys,
+        "browser.desktop",
+        "Name=Browser\nExec=env GDK_BACKEND=x11 browser --url=%u %U",
+    );
+    let index = Index::load(&[sys]).expect("index");
+    assert_eq!(
+        index.get("code.desktop").expect("installed").command(),
+        vec!["/opt/my code/code", "--new-window", "--icon=", "100%"],
+        "no file, URL or icon is passed; %% is a percent sign"
+    );
+    assert_eq!(
+        index.get("browser.desktop").expect("installed").command(),
+        vec!["env", "GDK_BACKEND=x11", "browser", "--url="],
+        "field codes inside an argument are removed too"
+    );
+    assert!(
+        index.get("missing.desktop").is_none(),
+        "an uninstalled application is not found"
+    );
+}

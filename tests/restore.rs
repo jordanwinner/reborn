@@ -1,0 +1,401 @@
+use std::collections::HashSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
+
+use reborn::desktop::Index;
+use reborn::restore::{self, Assigner, Journal, Launch, Skipped};
+use reborn::screen::{Geometry, Monitor, Placement};
+use reborn::session::Previous;
+use reborn::snapshot::{App, FORMAT_VERSION, SavedWindow, Snapshot};
+use reborn::x11::Window;
+
+struct TempDir(PathBuf);
+
+impl TempDir {
+    fn new() -> Self {
+        static COUNTER: AtomicUsize = AtomicUsize::new(0);
+        let path = std::env::temp_dir().join(format!(
+            "reborn-restore-{}-{}",
+            std::process::id(),
+            COUNTER.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir_all(path.join("applications")).expect("temporary directory");
+        Self(path)
+    }
+
+    fn app(&self, id: &str, exec: &str) {
+        fs::write(
+            self.0.join("applications").join(id),
+            format!("[Desktop Entry]\nType=Application\nName={id}\nExec={exec}\n"),
+        )
+        .expect("desktop entry");
+    }
+
+    fn index(&self) -> Index {
+        Index::load(&[self.0.join("applications")]).expect("index")
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn rect(x: i32, y: i32, width: u32, height: u32) -> Geometry {
+    Geometry {
+        x,
+        y,
+        width,
+        height,
+    }
+}
+
+fn monitor(name: &str, area: Geometry) -> Monitor {
+    Monitor {
+        name: name.into(),
+        area,
+        primary: name == "eDP-1",
+    }
+}
+
+fn placed(geometry: Geometry) -> Placement {
+    Placement {
+        geometry,
+        desktop: Some(1),
+        maximized: false,
+    }
+}
+
+fn saved_app(id: &str, cwd: &Path, windows: &[(&str, Geometry)]) -> App {
+    App {
+        desktop_id: id.into(),
+        name: id.into(),
+        args: vec!["--saved".into(), "/home/ash/secret.txt".into()],
+        cwd: cwd.to_path_buf(),
+        windows: windows
+            .iter()
+            .map(|(monitor, geometry)| SavedWindow {
+                title: None,
+                monitor: Some((*monitor).into()),
+                placement: placed(*geometry),
+            })
+            .collect(),
+    }
+}
+
+fn snapshot(apps: Vec<App>) -> Snapshot {
+    Snapshot {
+        version: FORMAT_VERSION,
+        taken_at: 0,
+        monitors: vec![
+            monitor("eDP-1", rect(0, 0, 1920, 1080)),
+            monitor("HDMI-1", rect(1920, 0, 1920, 1080)),
+        ],
+        apps,
+    }
+}
+
+#[test]
+fn applications_are_relaunched_from_their_installed_entry_only() {
+    let tmp = TempDir::new();
+    tmp.app("kitty.desktop", "kitty --single-instance %F");
+    let plan = restore::plan(
+        &snapshot(vec![saved_app(
+            "kitty.desktop",
+            &tmp.0,
+            &[("eDP-1", rect(10, 20, 800, 600))],
+        )]),
+        &tmp.index(),
+        &[monitor("eDP-1", rect(0, 0, 1920, 1080))],
+        &[],
+    );
+    assert_eq!(
+        plan.launches,
+        vec![Launch {
+            desktop_id: "kitty.desktop".into(),
+            name: "kitty.desktop".into(),
+            command: vec!["kitty".into(), "--single-instance".into()],
+            cwd: Some(tmp.0.clone()),
+            windows: vec![placed(rect(10, 20, 800, 600))],
+        }],
+        "the Exec of the entry, never the saved arguments"
+    );
+    assert!(plan.skipped.is_empty(), "nothing skipped");
+}
+
+#[test]
+fn windows_come_back_on_a_visible_screen() {
+    let tmp = TempDir::new();
+    tmp.app("kitty.desktop", "kitty");
+    let plan = restore::plan(
+        &snapshot(vec![saved_app(
+            "kitty.desktop",
+            &tmp.0,
+            &[("HDMI-1", rect(2000, 100, 800, 600))],
+        )]),
+        &tmp.index(),
+        &[monitor("eDP-1", rect(0, 0, 1920, 1080))],
+        &[],
+    );
+    assert_eq!(
+        plan.launches[0].windows,
+        vec![placed(rect(80, 100, 800, 600))],
+        "the external screen is gone"
+    );
+}
+
+#[test]
+fn a_missing_working_directory_is_not_used() {
+    let tmp = TempDir::new();
+    tmp.app("kitty.desktop", "kitty");
+    let plan = restore::plan(
+        &snapshot(vec![saved_app(
+            "kitty.desktop",
+            Path::new("/nonexistent/dir"),
+            &[],
+        )]),
+        &tmp.index(),
+        &[],
+        &[],
+    );
+    assert_eq!(
+        plan.launches[0].cwd, None,
+        "start in the home directory instead"
+    );
+}
+
+#[test]
+fn uninstalled_and_quarantined_applications_are_skipped() {
+    let tmp = TempDir::new();
+    tmp.app("kitty.desktop", "kitty");
+    tmp.app("crashy.desktop", "crashy");
+    let plan = restore::plan(
+        &snapshot(vec![
+            saved_app("gone.desktop", &tmp.0, &[]),
+            saved_app("crashy.desktop", &tmp.0, &[]),
+            saved_app("kitty.desktop", &tmp.0, &[]),
+        ]),
+        &tmp.index(),
+        &[],
+        &["crashy.desktop".to_string()],
+    );
+    let launched: Vec<_> = plan
+        .launches
+        .iter()
+        .map(|l| l.desktop_id.as_str())
+        .collect();
+    assert_eq!(
+        launched,
+        ["kitty.desktop"],
+        "only what is installed and trusted"
+    );
+    assert_eq!(
+        plan.skipped,
+        vec![
+            Skipped::NotInstalled("gone.desktop".into()),
+            Skipped::Quarantined("crashy.desktop".into())
+        ],
+        "and the user can be told why"
+    );
+}
+
+fn journal(started_at: u64, launched: &[&str]) -> Journal {
+    Journal {
+        session_started_at: started_at,
+        launched: launched.iter().map(|s| (*s).to_string()).collect(),
+    }
+}
+
+#[test]
+fn a_crash_soon_after_a_restore_points_at_the_last_application_launched() {
+    let previous = Previous::Interrupted {
+        started_at: 1000,
+        alive_at: 1060,
+    };
+    assert_eq!(
+        restore::suspect(
+            previous,
+            Some(&journal(1000, &["kitty.desktop", "crashy.desktop"]))
+        ),
+        Some("crashy.desktop"),
+        "the machine went down a minute after crashy was started"
+    );
+}
+
+#[test]
+fn other_interruptions_accuse_nobody() {
+    let j = journal(1000, &["kitty.desktop", "crashy.desktop"]);
+    let cases = [
+        (
+            Previous::Interrupted {
+                started_at: 1000,
+                alive_at: 5000,
+            },
+            Some(&j),
+            "a crash hours later is not the restore's fault",
+        ),
+        (
+            Previous::Interrupted {
+                started_at: 2000,
+                alive_at: 2010,
+            },
+            Some(&j),
+            "the journal is from an older session",
+        ),
+        (
+            Previous::Interrupted {
+                started_at: 1000,
+                alive_at: 1010,
+            },
+            None,
+            "nothing was restored",
+        ),
+        (Previous::Clean, Some(&j), "a clean shutdown"),
+        (
+            Previous::StillRunning,
+            Some(&j),
+            "the session is still open",
+        ),
+    ];
+    for (previous, journal, why) in cases {
+        assert_eq!(restore::suspect(previous, journal), None, "{why}");
+    }
+    let empty = journal(1000, &[]);
+    assert_eq!(
+        restore::suspect(
+            Previous::Interrupted {
+                started_at: 1000,
+                alive_at: 1010
+            },
+            Some(&empty)
+        ),
+        None,
+        "nothing was launched yet"
+    );
+}
+
+#[test]
+fn the_journal_and_the_quarantine_are_kept_on_disk() {
+    let tmp = TempDir::new();
+    let path = tmp.0.join("restore.json");
+    assert_eq!(Journal::load(&path), None, "no journal yet");
+    let j = journal(1000, &["kitty.desktop"]);
+    j.save(&path).expect("saved");
+    assert_eq!(Journal::load(&path), Some(j), "read back");
+
+    let quarantine = tmp.0.join("quarantine.json");
+    assert!(
+        restore::load_quarantine(&quarantine).is_empty(),
+        "nobody quarantined yet"
+    );
+    restore::quarantine(&quarantine, "crashy.desktop").expect("added");
+    restore::quarantine(&quarantine, "crashy.desktop").expect("added twice");
+    assert_eq!(
+        restore::load_quarantine(&quarantine),
+        vec!["crashy.desktop"],
+        "kept once"
+    );
+}
+
+fn window(id: u32, class: &str) -> Window {
+    Window {
+        id,
+        instance: None,
+        class: Some(class.into()),
+        title: None,
+        pid: None,
+        desktop: None,
+        geometry: rect(0, 0, 100, 100),
+        maximized: false,
+    }
+}
+
+#[test]
+fn new_windows_get_the_saved_places_of_their_application_in_order() {
+    let tmp = TempDir::new();
+    tmp.app("kitty.desktop", "kitty");
+    let index = tmp.index();
+    let launches = vec![Launch {
+        desktop_id: "kitty.desktop".into(),
+        name: "kitty".into(),
+        command: vec!["kitty".into()],
+        cwd: None,
+        windows: vec![placed(rect(1, 1, 10, 10)), placed(rect(2, 2, 20, 20))],
+    }];
+    let mut assigner = Assigner::new(&launches, &HashSet::from([1]));
+    assert!(!assigner.done(), "two windows to place");
+
+    let first = assigner.assign(
+        &[window(1, "kitty"), window(2, "kitty"), window(3, "Other")],
+        &index,
+    );
+    assert_eq!(
+        first,
+        vec![(2, placed(rect(1, 1, 10, 10)))],
+        "old and unknown windows are left alone"
+    );
+
+    let second = assigner.assign(
+        &[
+            window(1, "kitty"),
+            window(2, "kitty"),
+            window(4, "kitty"),
+            window(5, "kitty"),
+        ],
+        &index,
+    );
+    assert_eq!(
+        second,
+        vec![(4, placed(rect(2, 2, 20, 20)))],
+        "each window once, extra windows untouched"
+    );
+    assert!(assigner.done(), "everything placed");
+}
+
+#[test]
+fn a_launch_runs_the_command_in_its_directory_without_waiting() {
+    let tmp = TempDir::new();
+    let out = tmp.0.join("pwd.txt");
+    let launch = Launch {
+        desktop_id: "probe.desktop".into(),
+        name: "probe".into(),
+        command: vec![
+            "sh".into(),
+            "-c".into(),
+            format!("sleep 0.3; pwd > '{}'", out.display()),
+        ],
+        cwd: Some(tmp.0.clone()),
+        windows: vec![],
+    };
+    let started = Instant::now();
+    restore::launch(&launch).expect("started");
+    assert!(
+        started.elapsed() < Duration::from_millis(250),
+        "reborn does not wait for the application"
+    );
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !out.exists() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let pwd = fs::read_to_string(&out).expect("the command ran");
+    assert_eq!(
+        Path::new(pwd.trim()),
+        tmp.0.canonicalize().expect("canonical"),
+        "in the saved directory"
+    );
+}
+
+#[test]
+fn a_missing_program_is_an_error() {
+    let launch = Launch {
+        desktop_id: "gone.desktop".into(),
+        name: "gone".into(),
+        command: vec!["/nonexistent/program".into()],
+        cwd: None,
+        windows: vec![],
+    };
+    assert!(restore::launch(&launch).is_err(), "reported, not ignored");
+}

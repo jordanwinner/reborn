@@ -74,6 +74,7 @@ dependencies = [
 name = "reborn"
 version = "0.0.1"
 dependencies = [
+ "rustix",
  "serde",
  "serde_json",
  "x11rb",
