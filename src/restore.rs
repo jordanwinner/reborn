@@ -194,7 +194,12 @@ impl Assigner {
                 .iter_mut()
                 .filter(|(id, _)| *id == entry.id)
                 .find_map(|(_, places)| places.pop_front());
-            if let Some(place) = place {
+            let in_place = |place: &Placement| {
+                window.geometry == place.geometry
+                    && window.desktop == place.desktop
+                    && window.maximized == place.maximized
+            };
+            if let Some(place) = place.filter(|place| !in_place(place)) {
                 placements.push((window.id, place));
             }
         }
