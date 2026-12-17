@@ -104,6 +104,7 @@ fn two_clients_call_each_other_and_reply() {
         ("/reborn", "org.reborn.Test", "Ping")
     );
     assert_eq!(call.args(), [Value::Str("é ✓".into()), Value::Str(long)]);
+    assert!(call.sender().starts_with(':'), "the bus names the caller");
 }
 
 #[test]
