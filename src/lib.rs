@@ -1,4 +1,5 @@
 pub mod capture;
+pub mod cli;
 pub mod debounce;
 pub mod desktop;
 pub mod process;
