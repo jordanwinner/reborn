@@ -45,6 +45,15 @@ impl Machine {
         }
     }
 
+    /// Installs one more desktop entry.
+    fn entry(&self, id: &str, body: &str) {
+        fs::write(
+            self.root.join("data/applications").join(id),
+            format!("[Desktop Entry]\nType=Application\nName={id}\n{body}"),
+        )
+        .expect("desktop entry");
+    }
+
     fn reborn(&mut self, args: &[&str]) -> &mut Child {
         let child = Command::new(env!("CARGO_BIN_EXE_reborn"))
             .args(args)
@@ -236,6 +245,84 @@ fn a_session_cut_off_comes_back_on_its_workspace(system: &dyn WindowSystem) {
 
 fn environment(key: &str) -> PathBuf {
     PathBuf::from(std::env::var_os(key).unwrap_or_else(|| panic!("{key} is set")))
+}
+
+const FOLDER_APP: &str = "reborn-folder";
+
+fn with_class(system: &dyn WindowSystem, class: &str) -> Option<Window> {
+    system
+        .windows()
+        .ok()?
+        .into_iter()
+        .find(|w| w.class.as_deref() == Some(class))
+}
+
+/// The folder the first shell of a terminal works in.
+fn shell_folder(terminal: u32) -> Option<PathBuf> {
+    let shell = *process::children(Path::new("/proc"), terminal).first()?;
+    fs::read_link(format!("/proc/{shell}/cwd")).ok()
+}
+
+/// A terminal cut off while its shell works in a folder comes back in that folder.
+fn a_terminal_comes_back_in_its_folder(system: &dyn WindowSystem) {
+    let mut machine = Machine::new("Exec=true\n");
+    machine.entry(
+        "foot.desktop",
+        &format!("Exec=foot --app-id={FOLDER_APP}\nStartupWMClass={FOLDER_APP}\n"),
+    );
+    let folder = machine.root.join("home/projects");
+    fs::create_dir_all(&folder).expect("a project folder");
+    let mut term = Command::new("foot")
+        .args(["--app-id", FOLDER_APP])
+        .arg(format!("--working-directory={}", folder.display()))
+        .spawn()
+        .expect("foot starts");
+    wait_for("the terminal", Duration::from_secs(10), || {
+        with_class(system, FOLDER_APP)
+    });
+
+    machine.reborn(&["daemon"]);
+    let saved = folder.display().to_string();
+    wait_for(
+        "a snapshot with the folder",
+        Duration::from_secs(15),
+        || {
+            machine
+                .snapshot()
+                .filter(|s| s.contains("foot.desktop") && s.contains(&saved))
+        },
+    );
+
+    machine.power_cut(&mut term);
+    wait_for("the terminal to disappear", Duration::from_secs(5), || {
+        with_class(system, FOLDER_APP).is_none().then_some(())
+    });
+    machine.pretend_the_machine_rebooted();
+
+    machine.reborn(&["daemon"]);
+    let back = wait_for("the terminal back", Duration::from_secs(30), || {
+        with_class(system, FOLDER_APP)
+    });
+    let pid = back.pid.expect("the compositor knows the process");
+    wait_for("its shell in the folder", Duration::from_secs(10), || {
+        shell_folder(pid).filter(|f| *f == folder)
+    });
+    kill(back.pid);
+}
+
+#[test]
+#[ignore = "needs a running sway and foot"]
+fn sway_a_terminal_comes_back_in_its_folder() {
+    let sway = Sway::connect(&environment("SWAYSOCK")).expect("sway is running");
+    a_terminal_comes_back_in_its_folder(&sway);
+}
+
+#[test]
+#[ignore = "needs GNOME Shell with the reborn extension, and foot"]
+fn gnome_a_terminal_comes_back_in_its_folder() {
+    let bus = std::env::var("DBUS_SESSION_BUS_ADDRESS").expect("DBUS_SESSION_BUS_ADDRESS is set");
+    let gnome = Gnome::connect(&bus).expect("the reborn extension is running");
+    a_terminal_comes_back_in_its_folder(&gnome);
 }
 
 #[test]
