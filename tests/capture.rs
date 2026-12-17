@@ -45,6 +45,20 @@ impl Fixture {
         .expect("status");
     }
 
+    /// A process started by `parent`, working in `cwd`.
+    fn child(&self, pid: u32, parent: u32, cwd: &Path, uid: u32) {
+        let dir = self.proc_root().join(pid.to_string());
+        fs::create_dir_all(&dir).expect("pid directory");
+        fs::write(dir.join("cmdline"), "bash\0").expect("cmdline");
+        symlink(cwd, dir.join("cwd")).expect("cwd");
+        symlink("/usr/bin/bash", dir.join("exe")).expect("exe");
+        fs::write(
+            dir.join("status"),
+            format!("PPid:\t{parent}\nUid:\t{uid}\t{uid}\t{uid}\t{uid}\n"),
+        )
+        .expect("status");
+    }
+
     fn app(&self, id: &str, name: &str, exec: &str, wm_class: Option<&str>) {
         let class = wm_class
             .map(|c| format!("StartupWMClass={c}\n"))
@@ -323,5 +337,47 @@ fn private_browsing_windows_are_never_saved() {
         titles,
         [Some("Docs — Mozilla Firefox")],
         "only the normal window is kept"
+    );
+}
+
+#[test]
+fn a_terminal_keeps_the_folder_of_each_of_its_shells() {
+    let fixture = Fixture::new();
+    fixture.app("kitty.desktop", "kitty", "kitty", None);
+    fixture.app("firefox.desktop", "Firefox", "firefox %u", None);
+    fixture.process(100, &["kitty"], "/usr/bin/kitty", ME);
+    fixture.child(102, 100, Path::new("/home/ash/notes"), ME);
+    fixture.child(101, 100, Path::new("/home/ash/code"), ME);
+    fixture.child(103, 100, Path::new("/root"), 0);
+    fixture.child(104, 101, Path::new("/home/ash/code/deep"), ME);
+    fixture.process(200, &["firefox"], "/usr/lib/firefox/firefox", ME);
+    fixture.child(201, 200, Path::new("/home/ash"), ME);
+    let snapshot = fixture.capture(&[
+        window(1, "kitty", "~/code", Some(100), 10),
+        window(2, "kitty", "~/notes", Some(100), 20),
+        window(3, "firefox", "Mozilla Firefox", Some(200), 30),
+    ]);
+    let kitty = snapshot
+        .apps
+        .iter()
+        .find(|a| a.desktop_id == "kitty.desktop")
+        .expect("kitty");
+    assert_eq!(
+        kitty.folders,
+        [
+            PathBuf::from("/home/ash/code"),
+            PathBuf::from("/home/ash/notes")
+        ],
+        "its own shells only, oldest first: not root's, not their children"
+    );
+    let firefox = snapshot
+        .apps
+        .iter()
+        .find(|a| a.desktop_id == "firefox.desktop")
+        .expect("firefox");
+    assert!(
+        firefox.folders.is_empty(),
+        "only terminals: {:?}",
+        firefox.folders
     );
 }
