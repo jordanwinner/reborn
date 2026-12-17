@@ -1,13 +1,14 @@
 #!/bin/bash
 # Runs the KWin tests in an Arch Linux container: KWin 6 on a virtual screen, drawn in
-# software, in a session bus of its own, as a regular user.
+# software through /dev/udmabuf, in a session bus of its own, as a regular user.
 set -eu
 pacman -Syu --noconfirm --needed git rust kwin foot ttf-dejavu dbus libcap > /dev/null
 setcap -r /usr/bin/kwin_wayland
+chmod 666 /dev/udmabuf
 useradd --create-home tester
 chown -R tester .
 su tester --shell /bin/bash --command 'bash -eu' <<'SESSION'
-export XDG_RUNTIME_DIR="$(mktemp -d)" XDG_CONFIG_HOME="$(mktemp -d)" KWIN_COMPOSE=Q
+export XDG_RUNTIME_DIR="$(mktemp -d)" XDG_CONFIG_HOME="$(mktemp -d)"
 export QT_LOGGING_RULES='kwin_scripting.debug=true' QT_FORCE_STDERR_LOGGING=1
 printf '[Desktops]\nNumber=4\nRows=1\n' > "$XDG_CONFIG_HOME/kwinrc"
 cargo test --locked --test kwin_live --test e2e --no-run
