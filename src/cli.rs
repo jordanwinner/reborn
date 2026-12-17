@@ -10,6 +10,7 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::backend::{self, Compositor, WindowSystem};
+use crate::banner;
 use crate::capture::capture;
 use crate::debounce::{self, Debounce};
 use crate::desktop::{self, Index};
@@ -30,6 +31,7 @@ Commands:
   restore [--dry-run]  restore the last snapshot now, or only show what would happen
   forget               erase the snapshots, the restore journal and the quarantine
   end                  mark the session as ended properly, at logout or shutdown
+  banner               show the REBORN banner
 
 Options:
   -h, --help     show this help
@@ -46,6 +48,7 @@ const PROC: &str = "/proc";
 
 struct Paths {
     lock: PathBuf,
+    welcomed: PathBuf,
     snapshots: PathBuf,
     marker: PathBuf,
     journal: PathBuf,
@@ -65,6 +68,7 @@ impl Paths {
         .join("reborn");
         Ok(Self {
             lock: state.join("daemon.lock"),
+            welcomed: state.join("welcomed"),
             snapshots: state.join("snapshots"),
             marker: state.join("session.json"),
             journal: state.join("restore.json"),
@@ -152,6 +156,11 @@ fn compositors(var: &dyn Fn(&str) -> Option<String>) -> Vec<Compositor> {
 /// Runs the command line `args` (without the program name) and returns the exit code.
 pub fn main(args: &[String]) -> ExitCode {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    if !matches!(args.first(), Some(&("daemon" | "banner"))) {
+        if let Ok(paths) = Paths::from_env() {
+            banner::welcome(&paths.welcomed);
+        }
+    }
     let result = match args.as_slice() {
         ["--version" | "-V"] => {
             println!("reborn {}", env!("CARGO_PKG_VERSION"));
@@ -159,6 +168,10 @@ pub fn main(args: &[String]) -> ExitCode {
         }
         [] | ["--help" | "-h"] => {
             print!("{USAGE}");
+            Ok(())
+        }
+        ["banner"] => {
+            print!("{}", banner::render(banner::wants_color()));
             Ok(())
         }
         ["daemon"] => Paths::from_env().and_then(|p| daemon(&p)),
