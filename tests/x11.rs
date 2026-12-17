@@ -1,7 +1,8 @@
 use reborn::x11::{self, Geometry};
 use x11rb::connection::Connection;
 use x11rb::protocol::xproto::{
-    AtomEnum, ConnectionExt as _, CreateWindowAux, PropMode, Window, WindowClass,
+    AtomEnum, ConfigureWindowAux, ConnectionExt as _, CreateWindowAux, PropMode, Window,
+    WindowClass,
 };
 use x11rb::wrapper::ConnectionExt as _;
 
@@ -96,6 +97,15 @@ fn lists_the_windows_announced_by_the_window_manager() {
     );
     set_cardinal(&conn, editor, "_NET_WM_PID", 4242);
     set_cardinal(&conn, editor, "_NET_WM_DESKTOP", 2);
+    let extents = atom(&conn, "_NET_FRAME_EXTENTS");
+    conn.change_property32(
+        PropMode::REPLACE,
+        editor,
+        extents,
+        AtomEnum::CARDINAL,
+        &[3, 3, 24, 3],
+    )
+    .expect("_NET_FRAME_EXTENTS");
     let maximized = [
         atom(&conn, "_NET_WM_STATE_MAXIMIZED_VERT"),
         atom(&conn, "_NET_WM_STATE_MAXIMIZED_HORZ"),
@@ -105,6 +115,8 @@ fn lists_the_windows_announced_by_the_window_manager() {
         .expect("_NET_WM_STATE");
 
     let sticky = window(&conn, root, 0, 0, 50, 20);
+    conn.configure_window(sticky, &ConfigureWindowAux::new().border_width(5))
+        .expect("border");
     set_text(&conn, sticky, "WM_NAME", "STRING", b"legacy title");
     set_cardinal(&conn, sticky, "_NET_WM_DESKTOP", 0xFFFF_FFFF);
 
@@ -156,15 +168,18 @@ fn lists_the_windows_announced_by_the_window_manager() {
     assert_eq!(
         first.geometry,
         Geometry {
-            x: 100,
-            y: 50,
+            x: 97,
+            y: 26,
             width: 400,
             height: 300
         },
-        "position on the root window and size"
+        "the outer corner of the frame, decorations included, and the size of the window"
     );
 
-    let second = &windows[1];
+    check_window_with_few_properties(&windows[1]);
+}
+
+fn check_window_with_few_properties(second: &x11::Window) {
     assert_eq!(
         second.title.as_deref(),
         Some("legacy title"),
@@ -178,5 +193,16 @@ fn lists_the_windows_announced_by_the_window_manager() {
         (second.instance.as_ref(), second.pid),
         (None, None),
         "missing properties are None"
+    );
+    assert!(!second.maximized, "no _NET_WM_STATE means not maximized");
+    assert_eq!(
+        second.geometry,
+        Geometry {
+            x: 0,
+            y: 0,
+            width: 50,
+            height: 20
+        },
+        "the position is the outer corner of the border, where window managers put it back"
     );
 }

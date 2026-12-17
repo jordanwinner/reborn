@@ -10,7 +10,7 @@ use x11rb::rust_connection::RustConnection;
 use x11rb::wrapper::ConnectionExt as _;
 
 const PAGER: u32 = 2;
-const STATIC_GRAVITY: u32 = 10;
+const NORTH_WEST_GRAVITY: u32 = 1;
 const X_Y_WIDTH_HEIGHT: u32 = 0xF00;
 
 struct FakeWindowManager {
@@ -120,7 +120,7 @@ fn placing_windows_asks_the_window_manager_in_a_safe_order() {
             request(
                 "_NET_MOVERESIZE_WINDOW",
                 [
-                    STATIC_GRAVITY | X_Y_WIDTH_HEIGHT | PAGER << 12,
+                    NORTH_WEST_GRAVITY | X_Y_WIDTH_HEIGHT | PAGER << 12,
                     30,
                     40,
                     500,
@@ -151,7 +151,7 @@ fn placing_windows_asks_the_window_manager_in_a_safe_order() {
             request(
                 "_NET_MOVERESIZE_WINDOW",
                 [
-                    STATIC_GRAVITY | X_Y_WIDTH_HEIGHT | PAGER << 12,
+                    NORTH_WEST_GRAVITY | X_Y_WIDTH_HEIGHT | PAGER << 12,
                     u32::from_ne_bytes((-20i32).to_ne_bytes()),
                     0,
                     300,

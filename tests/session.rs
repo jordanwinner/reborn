@@ -116,3 +116,26 @@ fn the_boot_id_comes_from_the_kernel() {
         "the same for the whole boot"
     );
 }
+
+#[test]
+fn the_first_session_creates_a_private_state_directory() {
+    let tmp = TempDir::new();
+    let dir = tmp.0.join("state").join("reborn");
+    let session = Session::new(&dir.join("session.json"));
+    assert_eq!(
+        session
+            .begin("boot-a", 100)
+            .expect("begin on a fresh install"),
+        Previous::Unknown,
+        "nothing known yet"
+    );
+    let mode = fs::metadata(&dir)
+        .expect("directory created")
+        .permissions()
+        .mode();
+    assert_eq!(
+        mode & 0o777,
+        0o700,
+        "only the user can see the state of the session"
+    );
+}
