@@ -28,6 +28,7 @@ impl Home {
         Command::new(env!("CARGO_BIN_EXE_reborn"))
             .args(args)
             .env_remove("DISPLAY")
+            .env_remove("WAYLAND_DISPLAY")
             .env("HOME", self.0.join("home"))
             .env("XDG_STATE_HOME", self.0.join("state"))
             .env("XDG_DATA_HOME", self.0.join("data"))
@@ -130,6 +131,10 @@ fn status_on_a_fresh_install() {
     assert!(text.contains("session: not started"), "{text}");
     assert!(text.contains("no snapshot yet"), "{text}");
     assert!(text.contains("quarantine: none"), "{text}");
+    assert!(
+        text.contains("session management: not a Wayland session"),
+        "{text}"
+    );
 }
 
 #[test]

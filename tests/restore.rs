@@ -314,6 +314,39 @@ fn window(id: u64, class: &str) -> Window {
 }
 
 #[test]
+fn a_window_already_in_its_place_is_left_alone() {
+    let tmp = TempDir::new();
+    tmp.app("kitty.desktop", "kitty");
+    let index = tmp.index();
+    let launches = vec![Launch {
+        desktop_id: "kitty.desktop".into(),
+        name: "kitty".into(),
+        command: vec!["kitty".into()],
+        cwd: None,
+        windows: vec![placed(rect(0, 0, 100, 100)), placed(rect(2, 2, 20, 20))],
+    }];
+    let mut assigner = Assigner::new(&launches, &HashSet::new());
+    let home = Window {
+        desktop: Some(1),
+        ..window(7, "kitty")
+    };
+    assert_eq!(
+        assigner.assign(std::slice::from_ref(&home), &index),
+        vec![],
+        "the app or the compositor put it back itself: moving it again would only fight them"
+    );
+    assert!(
+        !assigner.done(),
+        "its place is taken, the other one is still awaited"
+    );
+    assert_eq!(
+        assigner.assign(&[home, window(8, "kitty")], &index),
+        vec![(8, placed(rect(2, 2, 20, 20)))]
+    );
+    assert!(assigner.done());
+}
+
+#[test]
 fn new_windows_get_the_saved_places_of_their_application_in_order() {
     let tmp = TempDir::new();
     tmp.app("kitty.desktop", "kitty");

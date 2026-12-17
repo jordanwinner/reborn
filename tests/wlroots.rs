@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use reborn::backend::{self, Compositor, WindowSystem};
 use reborn::screen::{Geometry, Monitor, Placement, Window};
-use reborn::wlroots::Wlroots;
+use reborn::wlroots::{self, Wlroots};
 
 const OUTPUT: u32 = 1;
 const MANAGER: u32 = 2;
@@ -461,4 +461,22 @@ fn a_compositor_without_the_protocol_is_not_used() {
     )
     .expect("the second one answers");
     assert_eq!(system.windows().expect("windows read").len(), 1);
+}
+
+#[test]
+fn tells_whether_the_compositor_restores_sessions_itself() {
+    let fake = Fake::new(vec![]);
+    assert_eq!(
+        wlroots::session_management(&fake.socket).expect("asked"),
+        None
+    );
+    for name in ["xdg_session_manager_v1", "xx_session_manager_v1"] {
+        let offering = Fake::with_globals(vec![], vec![(9, name, 1)]);
+        assert_eq!(
+            wlroots::session_management(&offering.socket).expect("asked"),
+            Some(name.to_owned()),
+            "no foreign-toplevel needed to ask"
+        );
+    }
+    assert!(wlroots::session_management(&fake.dir.join("nothing")).is_err());
 }
