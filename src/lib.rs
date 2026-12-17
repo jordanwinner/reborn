@@ -1,6 +1,7 @@
 pub mod backend;
 pub mod capture;
 pub mod cli;
+pub mod dbus;
 pub mod debounce;
 pub mod desktop;
 pub mod hyprland;
