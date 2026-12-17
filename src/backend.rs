@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use crate::gnome::Gnome;
 use crate::hyprland::Hyprland;
 use crate::kwin::KWin;
 use crate::process;
@@ -76,6 +77,8 @@ pub enum Compositor {
         service: String,
         scripts: PathBuf,
     },
+    /// GNOME Shell with the reborn extension, on the session bus at `bus`.
+    Gnome { bus: String },
     /// A wlroots compositor at the Wayland `socket`, whose processes are in `proc_root`.
     Wlroots { socket: PathBuf, proc_root: PathBuf },
 }
@@ -101,6 +104,7 @@ pub fn connect(
             } => KWin::connect(bus, service, scripts)
                 .ok()
                 .map(|k| Box::new(k) as _),
+            Compositor::Gnome { bus } => Gnome::connect(bus).ok().map(|g| Box::new(g) as _),
             Compositor::Wlroots { socket, proc_root } => process::current_user()
                 .and_then(|user| Wlroots::connect(socket, proc_root, user))
                 .ok()
