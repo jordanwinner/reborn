@@ -8,7 +8,7 @@ useradd --create-home tester
 chown -R tester .
 su tester --shell /bin/bash --command 'bash -eu' <<'SESSION'
 export XDG_RUNTIME_DIR="$(mktemp -d)" XDG_CONFIG_HOME="$(mktemp -d)" KWIN_COMPOSE=Q
-export QT_LOGGING_RULES='kwin_scripting.debug=true'
+export QT_LOGGING_RULES='kwin_scripting.debug=true' QT_FORCE_STDERR_LOGGING=1
 printf '[Desktops]\nNumber=4\nRows=1\n' > "$XDG_CONFIG_HOME/kwinrc"
 cargo test --locked --test kwin_live --test e2e --no-run
 dbus-run-session -- bash -eu <<'BUS'
