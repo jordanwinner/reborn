@@ -2,7 +2,7 @@
 
 /// Terminals by desktop entry, with the option that opens them in a folder. Each takes
 /// the folder in the same argument, after an `=`.
-const TERMINALS: [(&str, &str); 10] = [
+pub const TERMINALS: [(&str, &str); 10] = [
     ("Alacritty", "--working-directory"),
     ("com.mitchellh.ghostty", "--working-directory"),
     ("foot", "--working-directory"),
