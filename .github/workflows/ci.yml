@@ -94,7 +94,8 @@ jobs:
           cargo test --locked --test hyprland_live --test e2e --no-run
           Hyprland --config "$XDG_RUNTIME_DIR/hyprland.lua" > "$XDG_RUNTIME_DIR/hyprland.log" 2>&1 &
           for _ in $(seq 150); do ls "$XDG_RUNTIME_DIR"/hypr/*/.socket.sock > /dev/null 2>&1 && break; sleep 0.2; done
-          instance="$(dirname "$(ls "$XDG_RUNTIME_DIR"/hypr/*/.socket.sock)")" || { cat "$XDG_RUNTIME_DIR/hyprland.log"; exit 1; }
+          socket="$(ls "$XDG_RUNTIME_DIR"/hypr/*/.socket.sock 2> /dev/null)" || { tail -n 60 "$XDG_RUNTIME_DIR/hyprland.log"; exit 1; }
+          instance="$(dirname "$socket")"
           export HYPRLAND_INSTANCE_SIGNATURE="$(basename "$instance")"
           export WAYLAND_DISPLAY="$(sed -n 2p "$instance/hyprland.lock")"
           hyprctl version | head -1
