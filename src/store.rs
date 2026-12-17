@@ -69,6 +69,34 @@ impl Store {
         fs::read(path).map(Some)
     }
 
+    /// Removes every snapshot and leftover temporary file, and returns how many snapshots
+    /// there were. Other files are left alone.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the directory is not private to the user or a file cannot be removed.
+    pub fn clear(&self) -> io::Result<usize> {
+        if fs::symlink_metadata(&self.dir).is_err() {
+            return Ok(0);
+        }
+        ensure_private(&self.dir, true)?;
+        let mut count = 0;
+        for entry in fs::read_dir(&self.dir)? {
+            let entry = entry?;
+            let name = entry.file_name();
+            let Some(name) = name.to_str() else { continue };
+            let snapshot = name
+                .strip_prefix(PREFIX)
+                .is_some_and(|digits| digits.parse::<u64>().is_ok());
+            let temporary = name.starts_with(TEMP_PREFIX) && name.ends_with(TEMP_SUFFIX);
+            if snapshot || temporary {
+                fs::remove_file(entry.path())?;
+                count += usize::from(snapshot);
+            }
+        }
+        Ok(count)
+    }
+
     fn sequences(&self) -> io::Result<Vec<u64>> {
         let entries = match fs::read_dir(&self.dir) {
             Ok(entries) => entries,
