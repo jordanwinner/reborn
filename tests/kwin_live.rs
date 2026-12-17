@@ -79,13 +79,19 @@ fn places_and_maximizes_a_real_window() {
         geometry: Geometry {
             x: 120,
             y: 80,
-            width: 500,
-            height: 300,
+            ..opened.geometry
         },
         desktop: opened.desktop,
         maximized: false,
     };
-    kwin.place(opened.id, &target).expect("placed");
+    kwin.place(opened.id, &target).expect("moved");
+    wait_for(&kwin, "the place", |w| {
+        is_it(w) && w.geometry == target.geometry
+    });
+
+    target.geometry.width = 500;
+    target.geometry.height = 300;
+    kwin.place(opened.id, &target).expect("resized");
     let placed = wait_for(&kwin, "the place and size", |w| {
         is_it(w) && w.geometry == target.geometry
     });
