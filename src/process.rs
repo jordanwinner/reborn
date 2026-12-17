@@ -54,6 +54,28 @@ pub fn read(proc_root: &Path, pid: u32) -> io::Result<Process> {
     })
 }
 
+/// The processes started by `parent`, oldest first.
+#[must_use]
+pub fn children(proc_root: &Path, parent: u32) -> Vec<u32> {
+    let Ok(entries) = fs::read_dir(proc_root) else {
+        return Vec::new();
+    };
+    let mut found: Vec<u32> = entries
+        .flatten()
+        .filter_map(|entry| entry.file_name().to_str()?.parse().ok())
+        .filter(|&pid: &u32| {
+            fs::read_to_string(proc_root.join(pid.to_string()).join("status")).is_ok_and(|status| {
+                status
+                    .lines()
+                    .filter_map(|line| line.strip_prefix("PPid:"))
+                    .any(|value| value.trim().parse() == Ok(parent))
+            })
+        })
+        .collect();
+    found.sort_unstable();
+    found
+}
+
 /// The user running reborn: the owner of its own `/proc/self` directory.
 ///
 /// # Errors
