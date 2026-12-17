@@ -176,7 +176,10 @@ fn lists_the_windows_announced_by_the_window_manager() {
         "the outer corner of the frame, decorations included, and the size of the window"
     );
 
-    let second = &windows[1];
+    check_window_with_few_properties(&windows[1]);
+}
+
+fn check_window_with_few_properties(second: &x11::Window) {
     assert_eq!(
         second.title.as_deref(),
         Some("legacy title"),
