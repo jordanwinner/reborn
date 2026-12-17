@@ -53,7 +53,7 @@ struct Paths {
 
 impl Paths {
     fn from_env() -> Result<Self, String> {
-        let var = |key| std::env::var(key).ok().filter(|v: &String| !v.is_empty());
+        let var = |key: &str| std::env::var(key).ok().filter(|v: &String| !v.is_empty());
         let home = var("HOME");
         let state = match var("XDG_STATE_HOME") {
             Some(dir) => PathBuf::from(dir),
@@ -70,23 +70,7 @@ impl Paths {
                 var("XDG_DATA_HOME").as_deref(),
                 var("XDG_DATA_DIRS").as_deref(),
             ),
-            compositors: var("SWAYSOCK")
-                .map(|socket| Compositor::Sway(socket.into()))
-                .into_iter()
-                .chain(
-                    var("HYPRLAND_INSTANCE_SIGNATURE")
-                        .into_iter()
-                        .flat_map(|signature| {
-                            let runtime = var("XDG_RUNTIME_DIR").map(PathBuf::from);
-                            runtime
-                                .into_iter()
-                                .chain([PathBuf::from("/tmp")])
-                                .map(move |dir| {
-                                    Compositor::Hyprland(dir.join("hypr").join(&signature))
-                                })
-                        }),
-                )
-                .collect(),
+            compositors: compositors(&var),
         })
     }
 
@@ -109,6 +93,32 @@ impl Paths {
     fn index(&self) -> Result<Index, String> {
         Index::load(&self.data_dirs).map_err(text)
     }
+}
+
+/// The compositors the session environment points to, in the order they are tried.
+fn compositors(var: &dyn Fn(&str) -> Option<String>) -> Vec<Compositor> {
+    let mut found = Vec::new();
+    if let Some(socket) = var("SWAYSOCK") {
+        found.push(Compositor::Sway(socket.into()));
+    }
+    let runtime = var("XDG_RUNTIME_DIR").map(PathBuf::from);
+    if let Some(signature) = var("HYPRLAND_INSTANCE_SIGNATURE") {
+        for dir in runtime.iter().cloned().chain([PathBuf::from("/tmp")]) {
+            found.push(Compositor::Hyprland(dir.join("hypr").join(&signature)));
+        }
+    }
+    let plasma =
+        var("XDG_CURRENT_DESKTOP").is_some_and(|desktops| desktops.split(':').any(|d| d == "KDE"));
+    if let (true, Some(_), Some(runtime)) = (plasma, var("WAYLAND_DISPLAY"), &runtime) {
+        let bus = var("DBUS_SESSION_BUS_ADDRESS")
+            .unwrap_or_else(|| format!("unix:path={}", runtime.join("bus").display()));
+        found.push(Compositor::KWin {
+            bus,
+            service: "org.kde.KWin".into(),
+            scripts: runtime.join("reborn"),
+        });
+    }
+    found
 }
 
 /// Runs the command line `args` (without the program name) and returns the exit code.
