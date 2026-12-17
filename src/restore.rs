@@ -159,13 +159,13 @@ pub fn quarantine(path: &Path, desktop_id: &str) -> io::Result<()> {
 /// Gives the windows that appear after a restore the places saved for their application.
 pub struct Assigner {
     pending: Vec<(String, VecDeque<Placement>)>,
-    seen: HashSet<u32>,
+    seen: HashSet<u64>,
 }
 
 impl Assigner {
     /// Starts waiting for the windows of `launches`; windows in `existing` are left alone.
     #[must_use]
-    pub fn new(launches: &[Launch], existing: &HashSet<u32>) -> Self {
+    pub fn new(launches: &[Launch], existing: &HashSet<u64>) -> Self {
         Self {
             pending: launches
                 .iter()
@@ -176,7 +176,7 @@ impl Assigner {
     }
 
     /// The places to give to the windows of `windows` seen for the first time.
-    pub fn assign(&mut self, windows: &[Window], index: &Index) -> Vec<(u32, Placement)> {
+    pub fn assign(&mut self, windows: &[Window], index: &Index) -> Vec<(u64, Placement)> {
         let mut placements = Vec::new();
         for window in windows {
             if !self.seen.insert(window.id) {
