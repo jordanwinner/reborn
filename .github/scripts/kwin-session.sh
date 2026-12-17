@@ -2,7 +2,8 @@
 # Runs the KWin tests in an Arch Linux container: KWin 6 on a virtual screen, drawn in
 # software, in a session bus of its own, as a regular user.
 set -eu
-pacman -Syu --noconfirm --needed git rust kwin foot ttf-dejavu dbus > /dev/null
+pacman -Syu --noconfirm --needed git rust kwin foot ttf-dejavu dbus libcap > /dev/null
+setcap -r /usr/bin/kwin_wayland
 useradd --create-home tester
 chown -R tester .
 su tester --shell /bin/bash --command 'bash -eu' <<'SESSION'
