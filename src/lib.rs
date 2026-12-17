@@ -1,4 +1,5 @@
 pub mod backend;
+pub mod banner;
 pub mod capture;
 pub mod cli;
 pub mod dbus;
