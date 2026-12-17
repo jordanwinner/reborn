@@ -61,10 +61,7 @@ function describe(window) {
     };
 }
 
-function place(target) {
-    const window = normalWindows().find(w => Number(w.get_id()) === target.id);
-    if (!window)
-        return false;
+function place(window, target) {
     if (target.desktop >= 0) {
         const workspaces = global.workspace_manager;
         while (workspaces.get_n_workspaces() <= target.desktop)
@@ -78,7 +75,6 @@ function place(target) {
     window.move_resize_frame(false, target.x, target.y, frame.width, frame.height);
     if (target.maximized)
         setMaximized(window, true);
-    return true;
 }
 
 export default class RebornExtension extends Extension {
@@ -86,11 +82,15 @@ export default class RebornExtension extends Extension {
         this._watchers = new Map();
         this._signals = [];
         this._settling = 0;
+        // Windows Mutter has not shown yet, with the place asked for each: Mutter gives a
+        // window its first place when it shows it, over any place given before.
+        this._unshown = new Map();
         this._dbus = Gio.DBusExportedObject.wrapJSObject(INTERFACE, this);
         this._dbus.export(Gio.DBus.session, PATH);
         this._owner = Gio.bus_own_name_on_connection(Gio.DBus.session, NAME,
             Gio.BusNameOwnerFlags.NONE, null, null);
         this._connect(global.display, 'window-created', (_display, window) => {
+            this._unshown.set(window, null);
             this._follow(window);
             this._changed();
         });
@@ -111,6 +111,7 @@ export default class RebornExtension extends Extension {
         this._dbus.unexport();
         this._watchers = null;
         this._signals = null;
+        this._unshown = null;
         this._settling = 0;
         this._dbus = null;
     }
@@ -151,7 +152,15 @@ export default class RebornExtension extends Extension {
     }
 
     Place(placement) {
-        return place(JSON.parse(placement));
+        const target = JSON.parse(placement);
+        const window = normalWindows().find(w => Number(w.get_id()) === target.id);
+        if (!window)
+            return false;
+        if (this._unshown.has(window))
+            this._unshown.set(window, target);
+        else
+            place(window, target);
+        return true;
     }
 
     WatchAsync(_params, invocation) {
@@ -174,7 +183,14 @@ export default class RebornExtension extends Extension {
         const changed = () => this._changed();
         const signals = ['position-changed', 'size-changed', 'workspace-changed', 'notify::title']
             .map(signal => [window, window.connect(signal, changed)]);
+        signals.push([window, window.connect('shown', () => {
+            const target = this._unshown.get(window);
+            this._unshown.delete(window);
+            if (target)
+                place(window, target);
+        })]);
         signals.push([window, window.connect('unmanaged', () => {
+            this._unshown.delete(window);
             for (const [object, id] of signals)
                 object.disconnect(id);
             this._signals = this._signals.filter(entry => !signals.includes(entry));
