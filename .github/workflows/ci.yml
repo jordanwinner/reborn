@@ -38,6 +38,22 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb
       - run: xvfb-run -a cargo test --locked --test x11 --test x11_place --test x11_events --test x11_monitors -- --include-ignored
 
+  e2e:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb openbox xterm
+      - run: cargo test --locked --test e2e --no-run
+      - run: |
+          xvfb-run -a -s "-screen 0 1920x1080x24" sh -c '
+            openbox & sleep 2
+            cargo test --locked --test e2e -- --include-ignored --nocapture
+          '
+
   msrv:
     runs-on: ubuntu-24.04
     steps:
