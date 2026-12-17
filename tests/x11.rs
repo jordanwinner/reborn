@@ -97,6 +97,15 @@ fn lists_the_windows_announced_by_the_window_manager() {
     );
     set_cardinal(&conn, editor, "_NET_WM_PID", 4242);
     set_cardinal(&conn, editor, "_NET_WM_DESKTOP", 2);
+    let extents = atom(&conn, "_NET_FRAME_EXTENTS");
+    conn.change_property32(
+        PropMode::REPLACE,
+        editor,
+        extents,
+        AtomEnum::CARDINAL,
+        &[3, 3, 24, 3],
+    )
+    .expect("_NET_FRAME_EXTENTS");
     let maximized = [
         atom(&conn, "_NET_WM_STATE_MAXIMIZED_VERT"),
         atom(&conn, "_NET_WM_STATE_MAXIMIZED_HORZ"),
@@ -159,12 +168,12 @@ fn lists_the_windows_announced_by_the_window_manager() {
     assert_eq!(
         first.geometry,
         Geometry {
-            x: 100,
-            y: 50,
+            x: 97,
+            y: 26,
             width: 400,
             height: 300
         },
-        "position on the root window and size"
+        "the outer corner of the frame, decorations included, and the size of the window"
     );
 
     let second = &windows[1];
