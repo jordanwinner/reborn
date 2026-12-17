@@ -16,6 +16,7 @@ use crate::restore::{self, Assigner, Journal, Launch, Skipped};
 use crate::session::{self, Previous, Session};
 use crate::snapshot::Snapshot;
 use crate::store::Store;
+use crate::wlroots;
 
 const USAGE: &str = "Usage: reborn <command>
 
@@ -72,6 +73,16 @@ impl Paths {
             ),
             compositors: compositors(&var),
         })
+    }
+
+    /// The Wayland socket of the session, if it is one.
+    fn wayland(&self) -> Option<&Path> {
+        self.compositors
+            .iter()
+            .find_map(|compositor| match compositor {
+                Compositor::Wlroots { socket, .. } => Some(socket.as_path()),
+                _ => None,
+            })
     }
 
     fn window_system(&self) -> Result<Box<dyn WindowSystem>, String> {
@@ -183,6 +194,16 @@ fn status(paths: &Paths) -> Result<(), String> {
     } else {
         println!("quarantine: {}", quarantined.join(", "));
     }
+    let sessions = match paths.wayland().map(wlroots::session_management) {
+        None => "not a Wayland session".to_owned(),
+        Some(Ok(Some(protocol))) => format!(
+            "offered by the compositor ({protocol}); the apps that support it put their windows \
+             back themselves"
+        ),
+        Some(Ok(None)) => "not offered by the compositor".to_owned(),
+        Some(Err(e)) => format!("unknown, the compositor cannot be reached: {e}"),
+    };
+    println!("session management: {sessions}");
     Ok(())
 }
 
