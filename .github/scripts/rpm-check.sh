@@ -12,11 +12,14 @@ check_installed() {
     echo "$out" | grep -q "██████╗ ███████╗" || { echo "no banner at install"; exit 1; }
     reborn --version
     rpm -q --requires reborn
-    test -f /usr/lib/systemd/user/reborn.service
-    test -f /etc/xdg/autostart/reborn.desktop
-    test -f "$ext/extension.js"
-    test -f "$ext/metadata.json"
-    test -f /usr/share/licenses/reborn/LICENSE
+    for path in /usr/lib/systemd/user/reborn.service /etc/xdg/autostart/reborn.desktop \
+        "$ext/extension.js" "$ext/metadata.json" /usr/share/licenses/reborn/LICENSE; do
+        if [ ! -f "$path" ]; then
+            echo "missing: $path; the package holds:"
+            rpm -ql reborn
+            exit 1
+        fi
+    done
 }
 
 check_removed() {
