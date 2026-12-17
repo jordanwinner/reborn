@@ -1,0 +1,249 @@
+use std::collections::{HashSet, VecDeque};
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+use serde::{Deserialize, Serialize};
+
+use crate::desktop::Index;
+use crate::screen::{self, Monitor, Placement};
+use crate::session::Previous;
+use crate::snapshot::Snapshot;
+use crate::store::write_atomically;
+use crate::x11::Window;
+
+/// A machine going down this soon after a restore started is blamed on the restore.
+const GRACE_SECONDS: u64 = 120;
+const LOW_PRIORITY: i32 = 10;
+
+/// An application to start again and the places of its windows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Launch {
+    pub desktop_id: String,
+    pub name: String,
+    pub command: Vec<String>,
+    /// The saved working directory, if it still exists.
+    pub cwd: Option<PathBuf>,
+    pub windows: Vec<Placement>,
+}
+
+/// An application of the snapshot that is not started again, and why.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Skipped {
+    NotInstalled(String),
+    Quarantined(String),
+}
+
+/// What a restore will do.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Plan {
+    pub launches: Vec<Launch>,
+    pub skipped: Vec<Skipped>,
+}
+
+/// Plans the restore of `snapshot` on today's `monitors`.
+///
+/// Applications are started only through the `Exec` of their installed desktop entry,
+/// never with the saved arguments. Quarantined and uninstalled applications are skipped.
+#[must_use]
+pub fn plan(
+    snapshot: &Snapshot,
+    index: &Index,
+    monitors: &[Monitor],
+    quarantined: &[String],
+) -> Plan {
+    let mut plan = Plan::default();
+    for app in &snapshot.apps {
+        if quarantined.contains(&app.desktop_id) {
+            plan.skipped
+                .push(Skipped::Quarantined(app.desktop_id.clone()));
+            continue;
+        }
+        let command = index
+            .get(&app.desktop_id)
+            .map(crate::desktop::DesktopEntry::command)
+            .unwrap_or_default();
+        if command.is_empty() {
+            plan.skipped
+                .push(Skipped::NotInstalled(app.desktop_id.clone()));
+            continue;
+        }
+        let windows = app
+            .windows
+            .iter()
+            .map(|w| Placement {
+                geometry: screen::relocate(
+                    w.placement.geometry,
+                    w.monitor.as_deref().and_then(|name| snapshot.monitor(name)),
+                    monitors,
+                ),
+                ..w.placement
+            })
+            .collect();
+        plan.launches.push(Launch {
+            desktop_id: app.desktop_id.clone(),
+            name: app.name.clone(),
+            command,
+            cwd: app.cwd.is_dir().then(|| app.cwd.clone()),
+            windows,
+        });
+    }
+    plan
+}
+
+/// The applications started by the restore of a session, in order, written before each start.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Journal {
+    pub session_started_at: u64,
+    pub launched: Vec<String>,
+}
+
+impl Journal {
+    /// The journal at `path`, if there is a readable one.
+    #[must_use]
+    pub fn load(path: &Path) -> Option<Self> {
+        serde_json::from_slice(&fs::read(path).ok()?).ok()
+    }
+
+    /// Writes the journal so that it survives a power cut.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the file cannot be written.
+    pub fn save(&self, path: &Path) -> io::Result<()> {
+        write_atomically(path, &serde_json::to_vec(self)?)
+    }
+}
+
+/// The application to blame when the machine went down soon after a restore: the last one
+/// that restore started.
+#[must_use]
+pub fn suspect(previous: Previous, journal: Option<&Journal>) -> Option<&str> {
+    let Previous::Interrupted {
+        started_at,
+        alive_at,
+    } = previous
+    else {
+        return None;
+    };
+    let journal = journal.filter(|j| j.session_started_at == started_at)?;
+    if alive_at.saturating_sub(started_at) > GRACE_SECONDS {
+        return None;
+    }
+    journal.launched.last().map(String::as_str)
+}
+
+/// The desktop ids that are not restored any more.
+#[must_use]
+pub fn load_quarantine(path: &Path) -> Vec<String> {
+    fs::read(path)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_default()
+}
+
+/// Stops restoring `desktop_id`.
+///
+/// # Errors
+///
+/// Fails if the quarantine list cannot be written.
+pub fn quarantine(path: &Path, desktop_id: &str) -> io::Result<()> {
+    let mut list = load_quarantine(path);
+    if !list.iter().any(|id| id == desktop_id) {
+        list.push(desktop_id.to_string());
+    }
+    write_atomically(path, &serde_json::to_vec(&list)?)
+}
+
+/// Gives the windows that appear after a restore the places saved for their application.
+pub struct Assigner {
+    pending: Vec<(String, VecDeque<Placement>)>,
+    seen: HashSet<u32>,
+}
+
+impl Assigner {
+    /// Starts waiting for the windows of `launches`; windows in `existing` are left alone.
+    #[must_use]
+    pub fn new(launches: &[Launch], existing: &HashSet<u32>) -> Self {
+        Self {
+            pending: launches
+                .iter()
+                .map(|l| (l.desktop_id.clone(), l.windows.iter().copied().collect()))
+                .collect(),
+            seen: existing.clone(),
+        }
+    }
+
+    /// The places to give to the windows of `windows` seen for the first time.
+    pub fn assign(&mut self, windows: &[Window], index: &Index) -> Vec<(u32, Placement)> {
+        let mut placements = Vec::new();
+        for window in windows {
+            if !self.seen.insert(window.id) {
+                continue;
+            }
+            let names: Vec<&str> = [window.class.as_deref(), window.instance.as_deref()]
+                .into_iter()
+                .flatten()
+                .collect();
+            let Some(entry) = index.find(&names, None) else {
+                continue;
+            };
+            let place = self
+                .pending
+                .iter_mut()
+                .filter(|(id, _)| *id == entry.id)
+                .find_map(|(_, places)| places.pop_front());
+            if let Some(place) = place {
+                placements.push((window.id, place));
+            }
+        }
+        placements
+    }
+
+    /// Whether every saved window has been placed.
+    #[must_use]
+    pub fn done(&self) -> bool {
+        self.pending.iter().all(|(_, places)| places.is_empty())
+    }
+}
+
+/// Starts the application of `launch` in the background, detached from reborn's output.
+///
+/// # Errors
+///
+/// Fails if the command is empty or the program cannot be started.
+pub fn launch(launch: &Launch) -> io::Result<()> {
+    let Some((program, args)) = launch.command.split_first() else {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("{}: empty command", launch.desktop_id),
+        ));
+    };
+    let mut command = Command::new(program);
+    command
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    if let Some(dir) = &launch.cwd {
+        command.current_dir(dir);
+    }
+    let mut child = command.spawn()?;
+    std::thread::spawn(move || child.wait());
+    Ok(())
+}
+
+/// Lowers the priority of the calling thread, and so of every application it starts, so that
+/// a restore never slows down the start of the session.
+///
+/// # Errors
+///
+/// Fails if the kernel refuses, which it does not for lowering one's own priority.
+pub fn lower_priority() -> io::Result<()> {
+    if rustix::process::getpriority_process(None)? < LOW_PRIORITY {
+        rustix::process::setpriority_process(None, LOW_PRIORITY)?;
+    }
+    Ok(())
+}
