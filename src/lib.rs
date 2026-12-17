@@ -3,6 +3,7 @@ pub mod capture;
 pub mod cli;
 pub mod debounce;
 pub mod desktop;
+pub mod hyprland;
 pub mod process;
 pub mod restore;
 pub mod screen;
