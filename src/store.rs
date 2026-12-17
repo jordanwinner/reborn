@@ -44,21 +44,8 @@ impl Store {
             .create(&self.dir)?;
         ensure_private(&self.dir, true)?;
         let seq = self.sequences()?.last().map_or(0, |last| last + 1);
-        let temp = self
-            .dir
-            .join(format!("{TEMP_PREFIX}{seq:020}{TEMP_SUFFIX}"));
         let target = self.dir.join(format!("{PREFIX}{seq:020}"));
-
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(&temp)?;
-        file.write_all(content)?;
-        file.sync_all()?;
-        fs::rename(&temp, &target)?;
-        File::open(&self.dir)?.sync_all()?;
-
+        write_atomically(&target, content)?;
         self.clean(seq)?;
         Ok(target)
     }
@@ -149,4 +136,31 @@ fn ensure_private(path: &Path, directory: bool) -> io::Result<()> {
         )),
         None => Ok(()),
     }
+}
+
+/// Writes `content` to `path` so that a power cut leaves either the old file or the new one.
+///
+/// The data goes to a private temporary file next to `path` (`.name.tmp`), is flushed,
+/// renamed into place, and the directory is flushed so the rename survives too.
+pub(crate) fn write_atomically(path: &Path, content: &[u8]) -> io::Result<()> {
+    let (Some(dir), Some(name)) = (path.parent(), path.file_name()) else {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("{}: not a file path", path.display()),
+        ));
+    };
+    let temp = dir.join(format!(".{}{TEMP_SUFFIX}", name.to_string_lossy()));
+    match fs::remove_file(&temp) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+        _ => {}
+    }
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&temp)?;
+    file.write_all(content)?;
+    file.sync_all()?;
+    fs::rename(&temp, path)?;
+    File::open(dir)?.sync_all()
 }
