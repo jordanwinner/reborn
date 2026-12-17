@@ -170,8 +170,7 @@ fn monitors_are_found_by_name() {
 #[test]
 fn an_app_without_folders_writes_and_reads_none() {
     let mut snapshot = sample();
-    snapshot.apps.truncate(0);
-    snapshot.apps.push(sample().apps.remove(1));
+    snapshot.apps = vec![sample().apps.remove(1)];
     let json = String::from_utf8(snapshot.to_json().expect("written")).expect("UTF-8");
     assert!(
         !json.contains("folders"),
