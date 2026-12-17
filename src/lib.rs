@@ -5,6 +5,7 @@ pub mod dbus;
 pub mod debounce;
 pub mod desktop;
 pub mod hyprland;
+pub mod kwin;
 pub mod process;
 pub mod restore;
 pub mod screen;
