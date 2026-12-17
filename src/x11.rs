@@ -267,7 +267,7 @@ impl X11 {
         });
         let (left, top) = self.frame_offset(id)?;
         Ok(Window {
-            id,
+            id: id.into(),
             instance,
             class,
             title,
@@ -355,8 +355,8 @@ impl WindowSystem for X11 {
         Ok(self.monitors()?)
     }
 
-    fn place(&self, id: u32, target: &Placement) -> Result<(), backend::Error> {
-        Ok(self.place(id, target)?)
+    fn place(&self, id: u64, target: &Placement) -> Result<(), backend::Error> {
+        Ok(self.place(u32::try_from(id)?, target)?)
     }
 
     fn watch(&self) -> Result<Arc<dyn Watch>, backend::Error> {
