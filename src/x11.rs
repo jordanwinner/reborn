@@ -31,8 +31,8 @@ const MOVE_X_Y_WIDTH_HEIGHT: u32 = 0xF00;
 const STATE_REMOVE: u32 = 0;
 const STATE_ADD: u32 = 1;
 
-pub use crate::screen::Geometry;
 use crate::screen::Monitor;
+pub use crate::screen::{Geometry, Placement};
 
 /// A top-level window as announced by the window manager.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -45,15 +45,6 @@ pub struct Window {
     /// The workspace, or `None` when the window is on all of them or the manager does not say.
     pub desktop: Option<u32>,
     pub geometry: Geometry,
-    pub maximized: bool,
-}
-
-/// Where a window should go back to.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Placement {
-    pub geometry: Geometry,
-    /// The workspace, or `None` to leave it where the window manager put it.
-    pub desktop: Option<u32>,
     pub maximized: bool,
 }
 
