@@ -50,15 +50,7 @@ impl Session {
     ///
     /// Fails if the marker cannot be written.
     pub fn begin(&self, boot_id: &str, now: u64) -> io::Result<Previous> {
-        let previous = match self.read() {
-            None => Previous::Unknown,
-            Some(marker) if !marker.running => Previous::Clean,
-            Some(marker) if marker.boot_id == boot_id => Previous::StillRunning,
-            Some(marker) => Previous::Interrupted {
-                started_at: marker.started_at,
-                alive_at: marker.alive_at,
-            },
-        };
+        let previous = self.previous(boot_id);
         self.write(&Marker {
             running: true,
             boot_id: boot_id.to_string(),
@@ -66,6 +58,20 @@ impl Session {
             alive_at: now,
         })?;
         Ok(previous)
+    }
+
+    /// How the session of the marker stands as seen from boot `boot_id`, without changing it.
+    #[must_use]
+    pub fn previous(&self, boot_id: &str) -> Previous {
+        match self.read() {
+            None => Previous::Unknown,
+            Some(marker) if !marker.running => Previous::Clean,
+            Some(marker) if marker.boot_id == boot_id => Previous::StillRunning,
+            Some(marker) => Previous::Interrupted {
+                started_at: marker.started_at,
+                alive_at: marker.alive_at,
+            },
+        }
     }
 
     /// Records that the session was still alive at `now`.
