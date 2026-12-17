@@ -1,5 +1,6 @@
 use std::fs;
 use std::io;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 const MASK: &str = "***";
@@ -51,6 +52,15 @@ pub fn read(proc_root: &Path, pid: u32) -> io::Result<Process> {
         exe: fs::read_link(dir.join("exe"))?,
         uid,
     })
+}
+
+/// The user running reborn: the owner of its own `/proc/self` directory.
+///
+/// # Errors
+///
+/// Fails if `/proc` is not mounted.
+pub fn current_user() -> io::Result<u32> {
+    Ok(fs::metadata("/proc/self")?.uid())
 }
 
 /// Returns `args` with every value that looks like a secret replaced by `***`.
