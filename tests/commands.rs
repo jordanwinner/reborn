@@ -303,3 +303,46 @@ fn extra_arguments_are_refused() {
         stderr(&out)
     );
 }
+
+#[test]
+fn a_second_daemon_leaves_the_running_one_alone() {
+    let home = Home::new();
+    fs::create_dir_all(home.state()).expect("state directory");
+    let marker = home.state().join("session.json");
+    Session::new(&marker)
+        .begin("the-boot-of-the-first", 1)
+        .expect("a session");
+    let before = fs::read(&marker).expect("marker");
+    let lock = home.state().join("daemon.lock");
+    let mut first = Command::new("flock")
+        .arg(&lock)
+        .args(["sleep", "30"])
+        .spawn()
+        .expect("flock holds the lock as a running daemon would");
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while Command::new("flock")
+        .args(["-n"])
+        .arg(&lock)
+        .arg("true")
+        .status()
+        .expect("flock runs")
+        .success()
+    {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the lock is never taken"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+
+    let out = home.reborn(&["daemon"]);
+    let _ = first.kill();
+    let _ = first.wait();
+    assert!(out.status.success(), "not an error: {}", stderr(&out));
+    assert!(stderr(&out).contains("already running"), "{}", stderr(&out));
+    assert_eq!(
+        fs::read(&marker).expect("marker"),
+        before,
+        "the session of the running daemon is left as it is"
+    );
+}
