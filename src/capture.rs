@@ -2,9 +2,8 @@ use std::path::Path;
 
 use crate::desktop::{DesktopEntry, Index};
 use crate::process;
-use crate::screen::{self, Monitor, Placement};
+use crate::screen::{self, Monitor, Placement, Window};
 use crate::snapshot::{App, FORMAT_VERSION, SavedWindow, Snapshot};
-use crate::x11::Window;
 
 const ROOT: u32 = 0;
 const PASSWORD_MANAGERS: [&str; 11] = [
