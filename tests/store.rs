@@ -154,3 +154,81 @@ fn unrelated_files_are_left_alone() {
     store.save(b"y").expect("save");
     assert!(other.exists(), "rotation only touches reborn snapshots");
 }
+
+fn chmod(path: &Path, mode: u32) {
+    fs::set_permissions(path, fs::Permissions::from_mode(mode)).expect("chmod");
+}
+
+fn refused<T: std::fmt::Debug>(result: std::io::Result<T>) -> bool {
+    matches!(result, Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied)
+}
+
+#[test]
+fn a_store_writable_by_others_is_refused() {
+    let tmp = TempDir::new();
+    let store = Store::new(tmp.path(), 3);
+    store.save(b"mine").expect("first save");
+    for mode in [0o770, 0o707, 0o777] {
+        chmod(tmp.path(), mode);
+        assert!(
+            refused(store.latest()),
+            "mode {mode:o}: others could plant a snapshot"
+        );
+        assert!(
+            refused(store.save(b"x")),
+            "mode {mode:o}: never write into it either"
+        );
+    }
+    chmod(tmp.path(), 0o700);
+    assert_eq!(
+        store.latest().expect("private again").as_deref(),
+        Some(&b"mine"[..]),
+        "nothing was written while refused"
+    );
+}
+
+#[test]
+fn a_store_owned_by_someone_else_is_refused() {
+    let store = Store::new(Path::new("/usr"), 3);
+    assert!(
+        refused(store.latest()),
+        "/usr belongs to root, not to the user"
+    );
+}
+
+#[test]
+fn a_snapshot_writable_by_others_is_refused() {
+    let tmp = TempDir::new();
+    let store = Store::new(tmp.path(), 3);
+    let path = store.save(b"mine").expect("save");
+    chmod(&path, 0o666);
+    assert!(
+        refused(store.latest()),
+        "a snapshot anyone can rewrite is not trusted"
+    );
+}
+
+#[test]
+fn a_snapshot_that_is_a_link_is_refused() {
+    let tmp = TempDir::new();
+    let store = Store::new(tmp.path(), 3);
+    store.save(b"mine").expect("save");
+    let elsewhere = tmp.path().join("elsewhere");
+    fs::write(&elsewhere, b"planted").expect("target");
+    std::os::unix::fs::symlink(&elsewhere, tmp.path().join("snapshot-00000000000000000009"))
+        .expect("link");
+    assert!(refused(store.latest()), "a link is never followed");
+}
+
+#[test]
+fn a_store_directory_that_is_a_link_is_refused() {
+    let tmp = TempDir::new();
+    let real = tmp.path().join("real");
+    Store::new(&real, 3).save(b"mine").expect("save");
+    let link = tmp.path().join("link");
+    std::os::unix::fs::symlink(&real, &link).expect("link");
+    assert!(
+        refused(Store::new(&link, 3).latest()),
+        "the store directory itself is never a link"
+    );
+}
