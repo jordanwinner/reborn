@@ -20,13 +20,14 @@ x11rb::atom_manager! {
         _NET_WM_STATE_MAXIMIZED_VERT,
         _NET_WM_STATE_MAXIMIZED_HORZ,
         _NET_MOVERESIZE_WINDOW,
+        _NET_FRAME_EXTENTS,
         UTF8_STRING,
     }
 }
 
 const ALL_DESKTOPS: u32 = 0xFFFF_FFFF;
 const SOURCE_PAGER: u32 = 2;
-const STATIC_GRAVITY: u32 = 10;
+const NORTH_WEST_GRAVITY: u32 = 1;
 const MOVE_X_Y_WIDTH_HEIGHT: u32 = 0xF00;
 const STATE_REMOVE: u32 = 0;
 const STATE_ADD: u32 = 1;
@@ -44,6 +45,7 @@ pub struct Window {
     pub pid: Option<u32>,
     /// The workspace, or `None` when the window is on all of them or the manager does not say.
     pub desktop: Option<u32>,
+    /// The outer corner of the frame, decorations included, and the size of the window itself.
     pub geometry: Geometry,
     pub maximized: bool,
 }
@@ -207,7 +209,7 @@ impl X11 {
             self.set_maximized(id, STATE_REMOVE)?;
         }
         let g = target.geometry;
-        let flags = STATIC_GRAVITY | MOVE_X_Y_WIDTH_HEIGHT | SOURCE_PAGER << 12;
+        let flags = NORTH_WEST_GRAVITY | MOVE_X_Y_WIDTH_HEIGHT | SOURCE_PAGER << 12;
         self.request(
             id,
             self.atoms._NET_MOVERESIZE_WINDOW,
@@ -270,6 +272,7 @@ impl X11 {
                     .value,
             )
         });
+        let (left, top) = self.frame_offset(id)?;
         Ok(Window {
             id,
             instance,
@@ -281,11 +284,27 @@ impl X11 {
                 .filter(|&d| d != ALL_DESKTOPS),
             maximized: self.is_maximized(id)?,
             geometry: Geometry {
-                x: origin.dst_x.into(),
-                y: origin.dst_y.into(),
+                x: i32::from(origin.dst_x) - i32::from(size.border_width) - left,
+                y: i32::from(origin.dst_y) - i32::from(size.border_width) - top,
                 width: size.width.into(),
                 height: size.height.into(),
             },
+        })
+    }
+
+    /// The size of the decorations left of and above the window, from `_NET_FRAME_EXTENTS`.
+    fn frame_offset(&self, id: XWindow) -> Result<(i32, i32), Error> {
+        let extents: Vec<u32> = self
+            .property(id, self.atoms._NET_FRAME_EXTENTS, AtomEnum::CARDINAL.into())?
+            .value32()
+            .map(Iterator::collect)
+            .unwrap_or_default();
+        Ok(match extents.as_slice() {
+            [left, _, top, _] => (
+                i32::try_from(*left).unwrap_or(0),
+                i32::try_from(*top).unwrap_or(0),
+            ),
+            _ => (0, 0),
         })
     }
 
