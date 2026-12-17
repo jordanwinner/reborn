@@ -118,13 +118,21 @@ fn compositors(var: &dyn Fn(&str) -> Option<String>) -> Vec<Compositor> {
             found.push(Compositor::Hyprland(dir.join("hypr").join(&signature)));
         }
     }
-    let plasma =
-        var("XDG_CURRENT_DESKTOP").is_some_and(|desktops| desktops.split(':').any(|d| d == "KDE"));
-    if let (true, Some(_), Some(runtime)) = (plasma, var("WAYLAND_DISPLAY"), &runtime) {
-        let bus = var("DBUS_SESSION_BUS_ADDRESS")
-            .unwrap_or_else(|| format!("unix:path={}", runtime.join("bus").display()));
+    let desktop = |name: &str| {
+        var("XDG_CURRENT_DESKTOP").is_some_and(|desktops| desktops.split(':').any(|d| d == name))
+    };
+    let bus = var("DBUS_SESSION_BUS_ADDRESS").or_else(|| {
+        let socket = runtime.as_ref()?.join("bus");
+        Some(format!("unix:path={}", socket.display()))
+    });
+    if let (true, Some(bus)) = (desktop("GNOME"), &bus) {
+        found.push(Compositor::Gnome { bus: bus.clone() });
+    }
+    if let (true, Some(_), Some(bus), Some(runtime)) =
+        (desktop("KDE"), var("WAYLAND_DISPLAY"), &bus, &runtime)
+    {
         found.push(Compositor::KWin {
-            bus,
+            bus: bus.clone(),
             service: "org.kde.KWin".into(),
             scripts: runtime.join("reborn"),
         });

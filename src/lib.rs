@@ -4,6 +4,7 @@ pub mod cli;
 pub mod dbus;
 pub mod debounce;
 pub mod desktop;
+pub mod gnome;
 pub mod hyprland;
 pub mod kwin;
 pub mod process;

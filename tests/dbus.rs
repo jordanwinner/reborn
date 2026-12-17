@@ -104,6 +104,7 @@ fn two_clients_call_each_other_and_reply() {
         ("/reborn", "org.reborn.Test", "Ping")
     );
     assert_eq!(call.args(), [Value::Str("é ✓".into()), Value::Str(long)]);
+    assert!(call.sender().starts_with(':'), "the bus names the caller");
 }
 
 #[test]
@@ -139,5 +140,33 @@ fn waiting_for_a_call_can_time_out() {
     assert!(
         started.elapsed() < Duration::from_secs(2),
         "it did not wait forever"
+    );
+}
+
+#[test]
+fn owns_a_well_known_name_with_unsigned_integers() {
+    let daemon = Daemon::start("path");
+    let bus = Bus::connect(&daemon.address("path")).expect("connected");
+    let (service, path, interface) = DBUS;
+    let owned = bus
+        .call(
+            service,
+            path,
+            interface,
+            "RequestName",
+            &[Value::Str("org.reborn.Test".into()), Value::UInt32(4)],
+        )
+        .expect("answered");
+    assert_eq!(owned, [Value::UInt32(1)], "primary owner");
+    assert_eq!(
+        bus.call(
+            service,
+            path,
+            interface,
+            "NameHasOwner",
+            &[Value::Str("org.reborn.Test".into())]
+        )
+        .expect("answered"),
+        [Value::Bool(true)]
     );
 }
