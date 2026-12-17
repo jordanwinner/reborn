@@ -29,6 +29,7 @@ const MAX_MESSAGE: usize = 128 << 20;
 pub enum Value {
     Str(String),
     Int32(i32),
+    UInt32(u32),
     Bool(bool),
 }
 
@@ -252,6 +253,10 @@ impl Inner {
                     body.align(4);
                     body.bytes.extend(number.to_le_bytes());
                 }
+                Value::UInt32(number) => {
+                    signature.push('u');
+                    body.u32(*number);
+                }
                 Value::Bool(yes) => {
                     signature.push('b');
                     body.u32(u32::from(*yes));
@@ -426,6 +431,7 @@ impl Message {
                 'i' => reader
                     .u32()
                     .map(|n| Value::Int32(i32::from_ne_bytes(n.to_ne_bytes()))),
+                'u' => reader.u32().map(Value::UInt32),
                 'b' => reader.u32().map(|n| Value::Bool(n != 0)),
                 _ => Err(invalid(format!("values of type {kind} are not supported"))),
             })
