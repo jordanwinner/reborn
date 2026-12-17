@@ -44,6 +44,7 @@ forced shutdown, starts your applications again and puts their windows back on t
 right screen and workspace. It works on X11, GNOME, KDE Plasma, Sway, Hyprland and other \
 wlroots compositors."""
 maintainer-scripts = "debian/"
+changelog = "debian/changelog"
 assets = [
     ["target/release/reborn", "usr/bin/", "755"],
     ["dist/systemd/reborn.service", "usr/lib/systemd/user/", "644"],
