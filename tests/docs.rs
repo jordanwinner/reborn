@@ -32,3 +32,18 @@ fn the_readme_points_to_the_guide() {
         "no link to the adapters guide"
     );
 }
+
+#[test]
+fn the_readme_tells_how_to_install_from_the_apt_repository() {
+    let readme =
+        fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/README.md")).expect("the README");
+    for needed in [
+        "https://pro1gramer-hic.github.io/reborn/reborn.asc",
+        "URIs: https://pro1gramer-hic.github.io/reborn",
+        "Signed-By: /etc/apt/keyrings/reborn.asc",
+        "sudo apt install reborn",
+        "000C E354 19BB DF49 A038  8277 7A89 DD1A 1788 20E7",
+    ] {
+        assert!(readme.contains(needed), "missing from the README: {needed}");
+    }
+}

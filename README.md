@@ -4,7 +4,32 @@ Bring your Linux session back after any crash, power cut or forced shutdown: you
 
 > 🇫🇷 Retrouvez votre session Linux telle que vous l'aviez laissée, après n'importe quel crash, coupure de courant ou arrêt forcé.
 
-**Status: early development.** Nothing to install yet; follow the milestones below.
+**Status: early development.** Version 0.0.1 can be installed to try it; expect rough edges until 0.1.0.
+
+## Install
+
+### Debian, Ubuntu and their derivatives
+
+amd64 and arm64, any release still supported:
+
+```sh
+sudo install -d -m 755 /etc/apt/keyrings
+curl -fsSL https://pro1gramer-hic.github.io/reborn/reborn.asc | sudo tee /etc/apt/keyrings/reborn.asc >/dev/null
+sudo tee /etc/apt/sources.list.d/reborn.sources >/dev/null <<'EOF'
+Types: deb
+URIs: https://pro1gramer-hic.github.io/reborn
+Suites: stable
+Components: main
+Signed-By: /etc/apt/keyrings/reborn.asc
+EOF
+sudo apt update
+sudo apt install reborn
+```
+
+The key that signs the repository has the fingerprint `000C E354 19BB DF49 A038  8277 7A89 DD1A 1788 20E7`.
+
+reborn then starts with every graphical session. On GNOME, log out and back in once, then run `gnome-extensions enable reborn@pro1gramer-hic.github.io`.
+
 
 ## Why
 
