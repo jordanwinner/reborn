@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 
 use reborn::backend::WindowSystem;
 use reborn::hyprland::Hyprland;
+use reborn::kwin::KWin;
 use reborn::screen::{Geometry, Placement};
 use reborn::store::Store;
 use reborn::sway::Sway;
@@ -184,7 +185,7 @@ fn foot(system: &dyn WindowSystem) -> Option<Window> {
         .find(|w| w.class.as_deref() == Some(APP_ID))
 }
 
-/// Under a tiling compositor: a terminal sent to workspace 3 comes back on workspace 3.
+/// Under a Wayland compositor: a terminal sent to workspace 3 comes back on workspace 3.
 fn a_session_cut_off_comes_back_on_its_workspace(system: &dyn WindowSystem) {
     let mut machine = Machine::new(&format!("Exec=foot --app-id={APP_ID} sleep 600\n"));
     let mut term = Command::new("foot")
@@ -249,4 +250,13 @@ fn hyprland_a_session_cut_off_comes_back_on_its_workspace() {
         .join(environment("HYPRLAND_INSTANCE_SIGNATURE"));
     let hyprland = Hyprland::new(&instance).expect("Hyprland is running");
     a_session_cut_off_comes_back_on_its_workspace(&hyprland);
+}
+
+#[test]
+#[ignore = "needs a running KWin 6 with 4 desktops, and foot"]
+fn kwin_a_session_cut_off_comes_back_on_its_workspace() {
+    let scripts = environment("XDG_RUNTIME_DIR").join("reborn-tests");
+    let bus = std::env::var("DBUS_SESSION_BUS_ADDRESS").expect("DBUS_SESSION_BUS_ADDRESS is set");
+    let kwin = KWin::connect(&bus, "org.kde.KWin", &scripts).expect("KWin is running");
+    a_session_cut_off_comes_back_on_its_workspace(&kwin);
 }
