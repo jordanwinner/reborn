@@ -98,13 +98,7 @@ impl WindowSystem for Gnome {
 
     fn watch(&self) -> Result<Arc<dyn Watch>, Error> {
         let events = Bus::connect(&self.address)?;
-        events.call(
-            SERVICE,
-            PATH,
-            INTERFACE,
-            "Watch",
-            &[Value::Str(events.name().into())],
-        )?;
+        events.call(SERVICE, PATH, INTERFACE, "Watch", &[])?;
         Ok(Arc::new(Events(events)))
     }
 }
