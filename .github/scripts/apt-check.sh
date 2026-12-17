@@ -29,5 +29,5 @@ if grep -qiE "NO_PUBKEY|not signed|insecure|^(W|E): " /tmp/update.log; then
 fi
 apt-get install -y -q reborn >/dev/null
 reborn --version
-apt-cache policy reborn | grep -q "$url" || { echo "not installed from the repository"; exit 1; }
+apt-cache policy reborn | tee /dev/stderr | grep -q "o=reborn,a=stable" || { echo "not installed from the repository"; exit 1; }
 echo "--- ok"
