@@ -80,8 +80,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: sudo modprobe udmabuf
-      - run: docker run --rm --device /dev/udmabuf -v "$PWD:/src" -w /src archlinux:latest .github/scripts/kwin-session.sh
+      - run: sudo modprobe vgem && ls -l /dev/dri
+      - run: docker run --rm --device /dev/dri -v "$PWD:/src" -w /src archlinux:latest .github/scripts/kwin-session.sh
 
   msrv:
     runs-on: ubuntu-24.04
