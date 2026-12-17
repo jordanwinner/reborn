@@ -4,8 +4,10 @@ use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
+use reborn::backend::WindowSystem;
 use reborn::screen::{Geometry, Placement};
 use reborn::store::Store;
+use reborn::sway::Sway;
 use reborn::x11::{Window, X11};
 
 const CLASS: &str = "RebornTerm";
@@ -17,7 +19,7 @@ struct Machine {
 }
 
 impl Machine {
-    fn new() -> Self {
+    fn new(launcher: &str) -> Self {
         static COUNTER: AtomicUsize = AtomicUsize::new(0);
         let root = std::env::temp_dir().join(format!(
             "reborn-e2e-{}-{}",
@@ -29,7 +31,7 @@ impl Machine {
         }
         fs::write(
             root.join("data/applications/reborn-term.desktop"),
-            format!("[Desktop Entry]\nType=Application\nName=Reborn Term\nExec=xterm -class {CLASS} -e sleep 600\nStartupWMClass={CLASS}\n"),
+            format!("[Desktop Entry]\nType=Application\nName=Reborn Term\n{launcher}"),
         )
         .expect("desktop entry");
         Self {
@@ -58,6 +60,14 @@ impl Machine {
             .ok()
             .flatten()
             .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+    }
+
+    fn power_cut(&mut self, terminal: &mut Child) {
+        for child in self.children.iter_mut().chain([terminal]) {
+            child.kill().expect("the power goes off");
+            child.wait().expect("reaped");
+        }
+        self.children.clear();
     }
 
     fn pretend_the_machine_rebooted(&self) {
@@ -109,8 +119,10 @@ fn kill(pid: Option<u32>) {
 
 #[test]
 #[ignore = "needs an X server with an EWMH window manager and xterm"]
-fn a_session_cut_off_comes_back_where_it_was() {
-    let mut machine = Machine::new();
+fn x11_a_session_cut_off_comes_back_where_it_was() {
+    let mut machine = Machine::new(&format!(
+        "Exec=xterm -class {CLASS} -e sleep 600\nStartupWMClass={CLASS}\n"
+    ));
     let x = X11::connect(None).expect("an X server is running");
 
     let mut term = Command::new("xterm")
@@ -144,13 +156,7 @@ fn a_session_cut_off_comes_back_where_it_was() {
     );
     assert!(saved.contains("\"y\": 200"), "the place is saved:\n{saved}");
 
-    for child in &mut machine.children {
-        child.kill().expect("the power goes off");
-        child.wait().expect("reaped");
-    }
-    machine.children.clear();
-    term.kill().expect("the terminal dies with the machine");
-    term.wait().expect("reaped");
+    machine.power_cut(&mut term);
     wait_for("the terminal to disappear", Duration::from_secs(5), || {
         terminal(&x).is_none().then_some(())
     });
@@ -164,4 +170,66 @@ fn a_session_cut_off_comes_back_where_it_was() {
     );
     kill(back.pid);
     assert_eq!(back.geometry, moved_to.geometry, "same place, same size");
+}
+
+const APP_ID: &str = "reborn-term";
+
+fn foot(sway: &Sway) -> Option<Window> {
+    sway.windows()
+        .ok()?
+        .into_iter()
+        .find(|w| w.class.as_deref() == Some(APP_ID))
+}
+
+#[test]
+#[ignore = "needs a running sway and foot"]
+fn sway_a_session_cut_off_comes_back_on_its_workspace() {
+    let mut machine = Machine::new(&format!("Exec=foot --app-id={APP_ID} sleep 600\n"));
+    let sway = Sway::connect(
+        std::env::var_os("SWAYSOCK")
+            .expect("SWAYSOCK is set")
+            .as_ref(),
+    )
+    .expect("sway is running");
+
+    let mut term = Command::new("foot")
+        .args(["--app-id", APP_ID, "sleep", "600"])
+        .spawn()
+        .expect("foot starts");
+    let opened = wait_for("the terminal", Duration::from_secs(10), || foot(&sway));
+    let workspace_3 = Placement {
+        geometry: opened.geometry,
+        desktop: Some(2),
+        maximized: false,
+    };
+    sway.place(opened.id, &workspace_3)
+        .expect("sent to workspace 3");
+    wait_for("the move", Duration::from_secs(5), || {
+        foot(&sway).filter(|w| w.desktop == Some(2))
+    });
+
+    machine.reborn(&["daemon"]);
+    wait_for(
+        "a snapshot with the terminal",
+        Duration::from_secs(15),
+        || {
+            machine
+                .snapshot()
+                .filter(|s| s.contains("reborn-term.desktop") && s.contains("\"desktop\": 2"))
+        },
+    );
+
+    machine.power_cut(&mut term);
+    wait_for("the terminal to disappear", Duration::from_secs(5), || {
+        foot(&sway).is_none().then_some(())
+    });
+    machine.pretend_the_machine_rebooted();
+
+    machine.reborn(&["daemon"]);
+    let back = wait_for(
+        "the terminal back on workspace 3",
+        Duration::from_secs(30),
+        || foot(&sway).filter(|w| w.desktop == Some(2)),
+    );
+    kill(back.pid);
 }

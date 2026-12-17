@@ -7,11 +7,10 @@ use std::process::{Command, Stdio};
 use serde::{Deserialize, Serialize};
 
 use crate::desktop::Index;
-use crate::screen::{self, Monitor, Placement};
+use crate::screen::{self, Monitor, Placement, Window};
 use crate::session::Previous;
 use crate::snapshot::Snapshot;
 use crate::store::write_atomically;
-use crate::x11::Window;
 
 /// A machine going down this soon after a restore started is blamed on the restore.
 const GRACE_SECONDS: u64 = 120;

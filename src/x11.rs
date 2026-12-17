@@ -1,4 +1,5 @@
 use std::fmt;
+use std::sync::Arc;
 
 use x11rb::connection::Connection;
 use x11rb::errors::{ConnectError, ConnectionError, ReplyError};
@@ -32,23 +33,9 @@ const MOVE_X_Y_WIDTH_HEIGHT: u32 = 0xF00;
 const STATE_REMOVE: u32 = 0;
 const STATE_ADD: u32 = 1;
 
+use crate::backend::{self, Watch, WindowSystem};
 use crate::screen::Monitor;
-pub use crate::screen::{Geometry, Placement};
-
-/// A top-level window as announced by the window manager.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Window {
-    pub id: u32,
-    pub instance: Option<String>,
-    pub class: Option<String>,
-    pub title: Option<String>,
-    pub pid: Option<u32>,
-    /// The workspace, or `None` when the window is on all of them or the manager does not say.
-    pub desktop: Option<u32>,
-    /// The outer corner of the frame, decorations included, and the size of the window itself.
-    pub geometry: Geometry,
-    pub maximized: bool,
-}
+pub use crate::screen::{Geometry, Placement, Window};
 
 /// Why the X server could not be read.
 #[derive(Debug)]
@@ -90,6 +77,7 @@ impl From<ReplyError> for Error {
 
 /// A connection to an X11 display.
 pub struct X11 {
+    display: Option<String>,
     conn: RustConnection,
     root: XWindow,
     atoms: Atoms,
@@ -105,7 +93,12 @@ impl X11 {
         let (conn, screen) = x11rb::connect(display)?;
         let root = conn.setup().roots[screen].root;
         let atoms = Atoms::new(&conn)?.reply()?;
-        Ok(Self { conn, root, atoms })
+        Ok(Self {
+            display: display.map(str::to_owned),
+            conn,
+            root,
+            atoms,
+        })
     }
 
     /// The managed windows, in the order of `_NET_CLIENT_LIST`.
@@ -351,4 +344,34 @@ pub fn parse_wm_class(value: &[u8]) -> (Option<String>, Option<String>) {
 
 fn text(value: &[u8]) -> Option<String> {
     (!value.is_empty()).then(|| String::from_utf8_lossy(value).into_owned())
+}
+
+impl WindowSystem for X11 {
+    fn windows(&self) -> Result<Vec<Window>, backend::Error> {
+        Ok(self.windows()?)
+    }
+
+    fn monitors(&self) -> Result<Vec<Monitor>, backend::Error> {
+        Ok(self.monitors()?)
+    }
+
+    fn place(&self, id: u32, target: &Placement) -> Result<(), backend::Error> {
+        Ok(self.place(id, target)?)
+    }
+
+    fn watch(&self) -> Result<Arc<dyn Watch>, backend::Error> {
+        let watch = Self::connect(self.display.as_deref())?;
+        watch.subscribe()?;
+        Ok(Arc::new(watch))
+    }
+}
+
+impl Watch for X11 {
+    fn next_change(&self) -> Result<(), backend::Error> {
+        Ok(self.next_change()?)
+    }
+
+    fn refresh(&self) -> Result<(), backend::Error> {
+        Ok(self.subscribe()?)
+    }
 }

@@ -8,6 +8,7 @@ use std::sync::{Arc, mpsc};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use crate::backend::{self, WindowSystem};
 use crate::capture::capture;
 use crate::debounce::{self, Debounce};
 use crate::desktop::{self, Index};
@@ -15,7 +16,6 @@ use crate::restore::{self, Assigner, Journal, Launch, Skipped};
 use crate::session::{self, Previous, Session};
 use crate::snapshot::Snapshot;
 use crate::store::Store;
-use crate::x11::X11;
 
 const USAGE: &str = "Usage: reborn <command>
 
@@ -48,6 +48,7 @@ struct Paths {
     journal: PathBuf,
     quarantine: PathBuf,
     data_dirs: Vec<PathBuf>,
+    sway_socket: Option<PathBuf>,
 }
 
 impl Paths {
@@ -69,7 +70,12 @@ impl Paths {
                 var("XDG_DATA_HOME").as_deref(),
                 var("XDG_DATA_DIRS").as_deref(),
             ),
+            sway_socket: var("SWAYSOCK").map(PathBuf::from),
         })
+    }
+
+    fn window_system(&self) -> Result<Box<dyn WindowSystem>, String> {
+        backend::connect(self.sway_socket.as_deref(), None).map_err(text)
     }
 
     fn store(&self) -> Store {
@@ -170,8 +176,9 @@ fn dry_run(paths: &Paths) -> Result<(), String> {
         println!("no snapshot yet");
         return Ok(());
     };
-    let monitors = X11::connect(None)
-        .and_then(|x| x.monitors())
+    let monitors = paths
+        .window_system()
+        .and_then(|system| system.monitors().map_err(text))
         .unwrap_or_else(|_| snapshot.monitors.clone());
     let plan = restore::plan(
         &snapshot,
@@ -218,8 +225,7 @@ fn end(paths: &Paths) -> Result<(), String> {
 
 fn restore_now(paths: &Paths) -> Result<(), String> {
     restore::lower_priority().map_err(text)?;
-    let x = X11::connect(None).map_err(text)?;
-    restore_session(paths, &x, now())
+    restore_session(paths, &*paths.window_system()?, now())
 }
 
 fn daemon(paths: &Paths) -> Result<(), String> {
@@ -236,12 +242,12 @@ fn daemon(paths: &Paths) -> Result<(), String> {
              it is not restored any more (`reborn forget` to undo)"
         );
     }
-    let x = X11::connect(None).map_err(text)?;
+    let x = paths.window_system()?;
     if matches!(previous, Previous::Interrupted { .. }) {
-        restore_session(paths, &x, started_at)?;
+        restore_session(paths, &*x, started_at)?;
     }
 
-    let watcher = Arc::new(X11::connect(None).map_err(text)?);
+    let watcher = x.watch().map_err(text)?;
     let (tx, changes) = mpsc::channel();
     let events = Arc::clone(&watcher);
     thread::spawn(move || while events.next_change().is_ok() && tx.send(()).is_ok() {});
@@ -250,7 +256,7 @@ fn daemon(paths: &Paths) -> Result<(), String> {
     let store = paths.store();
     let mut last: Option<Snapshot> = None;
     let mut save = || -> Result<(), String> {
-        watcher.subscribe().map_err(text)?;
+        watcher.refresh().map_err(text)?;
         let snapshot = capture(
             &x.windows().map_err(text)?,
             &x.monitors().map_err(text)?,
@@ -275,7 +281,7 @@ fn daemon(paths: &Paths) -> Result<(), String> {
     Ok(())
 }
 
-fn restore_session(paths: &Paths, x: &X11, started_at: u64) -> Result<(), String> {
+fn restore_session(paths: &Paths, x: &dyn WindowSystem, started_at: u64) -> Result<(), String> {
     let Some(snapshot) = paths.latest()? else {
         return Ok(());
     };
@@ -311,7 +317,7 @@ fn start(launch: &Launch) {
 }
 
 fn place_new_windows(
-    x: &X11,
+    x: &dyn WindowSystem,
     index: &Index,
     assigner: &mut Assigner,
     until: Instant,
