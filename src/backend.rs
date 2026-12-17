@@ -31,7 +31,7 @@ pub trait WindowSystem {
     /// # Errors
     ///
     /// Fails if the window is gone or the request is refused.
-    fn place(&self, id: u32, target: &Placement) -> Result<(), Error>;
+    fn place(&self, id: u64, target: &Placement) -> Result<(), Error>;
 
     /// Opens a separate connection that wakes up on every change of the session.
     ///
