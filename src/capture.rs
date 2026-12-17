@@ -4,6 +4,7 @@ use crate::desktop::{DesktopEntry, Index};
 use crate::process;
 use crate::screen::{self, Monitor, Placement, Window};
 use crate::snapshot::{App, FORMAT_VERSION, SavedWindow, Snapshot};
+use crate::terminal;
 
 const ROOT: u32 = 0;
 const PASSWORD_MANAGERS: [&str; 11] = [
@@ -82,6 +83,11 @@ pub fn capture(
                 name: entry.name.clone(),
                 args: process::redact(&running.args),
                 cwd: running.cwd,
+                folders: if terminal::folder_option(&entry.id).is_some() {
+                    shell_folders(proc_root, pid, user)
+                } else {
+                    Vec::new()
+                },
                 windows: vec![saved],
             },
         ));
@@ -92,6 +98,16 @@ pub fn capture(
         monitors: monitors.to_vec(),
         apps: apps.into_iter().map(|(_, app)| app).collect(),
     }
+}
+
+/// The folders the shells of a terminal work in, for shells of `user` only.
+fn shell_folders(proc_root: &Path, terminal: u32, user: u32) -> Vec<std::path::PathBuf> {
+    process::children(proc_root, terminal)
+        .into_iter()
+        .filter_map(|pid| process::read(proc_root, pid).ok())
+        .filter(|shell| shell.uid == user)
+        .map(|shell| shell.cwd)
+        .collect()
 }
 
 fn is_private(window: &Window) -> bool {

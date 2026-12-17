@@ -35,6 +35,7 @@ fn sample() -> Snapshot {
                 name: "kitty".into(),
                 args: vec!["kitty".into(), "--title".into(), "work".into()],
                 cwd: PathBuf::from("/home/ash/projects"),
+                folders: vec![PathBuf::from("/home/ash/projects/reborn")],
                 windows: vec![SavedWindow {
                     title: Some("Éditeur — notes".into()),
                     monitor: Some("HDMI-1".into()),
@@ -55,6 +56,7 @@ fn sample() -> Snapshot {
                 name: "Firefox".into(),
                 args: vec!["firefox".into()],
                 cwd: PathBuf::from("/home/ash"),
+                folders: Vec::new(),
                 windows: vec![SavedWindow {
                     title: None,
                     monitor: None,
@@ -163,4 +165,19 @@ fn monitors_are_found_by_name() {
         "known monitor"
     );
     assert!(snapshot.monitor("DP-3").is_none(), "unknown monitor");
+}
+
+#[test]
+fn an_app_without_folders_writes_and_reads_none() {
+    let mut snapshot = sample();
+    snapshot.apps = vec![sample().apps.remove(1)];
+    let json = String::from_utf8(snapshot.to_json().expect("written")).expect("UTF-8");
+    assert!(
+        !json.contains("folders"),
+        "only terminals carry folders: {json}"
+    );
+    assert_eq!(
+        Snapshot::from_json(json.as_bytes()).expect("read back"),
+        snapshot
+    );
 }

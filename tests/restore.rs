@@ -75,6 +75,7 @@ fn saved_app(id: &str, cwd: &Path, windows: &[(&str, Geometry)]) -> App {
         name: id.into(),
         args: vec!["--saved".into(), "/home/ash/secret.txt".into()],
         cwd: cwd.to_path_buf(),
+        folders: Vec::new(),
         windows: windows
             .iter()
             .map(|(monitor, geometry)| SavedWindow {
@@ -431,4 +432,70 @@ fn a_missing_program_is_an_error() {
         windows: vec![],
     };
     assert!(restore::launch(&launch).is_err(), "reported, not ignored");
+}
+
+#[test]
+fn a_terminal_comes_back_once_per_window_each_in_its_folder() {
+    let tmp = TempDir::new();
+    tmp.app("kitty.desktop", "kitty --single-instance %F");
+    tmp.app("org.gnome.Terminal.desktop", "gnome-terminal");
+    let (code, notes) = (tmp.0.join("code"), tmp.0.join("notes"));
+    fs::create_dir_all(&code).expect("code");
+    fs::create_dir_all(&notes).expect("notes");
+    let three = [
+        ("eDP-1", rect(0, 0, 800, 600)),
+        ("eDP-1", rect(100, 0, 800, 600)),
+        ("eDP-1", rect(200, 0, 800, 600)),
+    ];
+    let kitty = App {
+        folders: vec![code.clone(), tmp.0.join("gone"), notes.clone()],
+        ..saved_app("kitty.desktop", &tmp.0, &three)
+    };
+    let gnome = App {
+        folders: vec![notes.clone()],
+        ..saved_app("org.gnome.Terminal.desktop", &tmp.0, &three[..1])
+    };
+    let plan = restore::plan(
+        &snapshot(vec![kitty, gnome]),
+        &tmp.index(),
+        &[monitor("eDP-1", rect(0, 0, 1920, 1080))],
+        &[],
+    );
+    let commands: Vec<(Vec<String>, usize)> = plan
+        .launches
+        .iter()
+        .map(|l| (l.command.clone(), l.windows.len()))
+        .collect();
+    let with = |args: &[&str]| args.iter().map(ToString::to_string).collect::<Vec<_>>();
+    assert_eq!(
+        commands,
+        [
+            (
+                with(&[
+                    "kitty",
+                    "--single-instance",
+                    &format!("--directory={}", code.display())
+                ]),
+                1
+            ),
+            (with(&["kitty", "--single-instance"]), 1),
+            (
+                with(&[
+                    "kitty",
+                    "--single-instance",
+                    &format!("--directory={}", notes.display())
+                ]),
+                1
+            ),
+            (
+                with(&[
+                    "gnome-terminal",
+                    &format!("--working-directory={}", notes.display())
+                ]),
+                1
+            ),
+        ],
+        "one launch per window; a folder that is gone is not asked for"
+    );
+    assert_eq!(plan.launches[1].windows, [placed(rect(100, 0, 800, 600))]);
 }
