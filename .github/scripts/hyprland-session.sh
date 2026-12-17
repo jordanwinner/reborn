@@ -4,7 +4,7 @@ set -eu
 pacman -Syu --noconfirm --needed git rust hyprland foot ttf-dejavu seatd > /dev/null
 useradd --create-home tester
 chown -R tester .
-seatd -g tester > /tmp/seatd.log 2>&1 &
+SEATD_VTBOUND=0 seatd -g tester > /tmp/seatd.log 2>&1 &
 sleep 1
 su tester --shell /bin/bash --command 'bash -eu' <<'SESSION'
 export XDG_RUNTIME_DIR="$(mktemp -d)" HYPRLAND_HEADLESS_ONLY=1 LIBSEAT_BACKEND=seatd AQ_TRACE=1
@@ -16,7 +16,7 @@ cargo test --locked --test hyprland_live --test e2e --no-run
 Hyprland --config "$XDG_RUNTIME_DIR/hyprland.lua" > "$XDG_RUNTIME_DIR/hyprland.log" 2>&1 &
 for _ in $(seq 150); do ls "$XDG_RUNTIME_DIR"/hypr/*/.socket.sock > /dev/null 2>&1 && break; sleep 0.2; done
 socket="$(ls "$XDG_RUNTIME_DIR"/hypr/*/.socket.sock 2> /dev/null)" || {
-    grep -iE "aquamarine|crit|err|gbm|egl|drm|alloc|backend|seat|udev" "$XDG_RUNTIME_DIR/hyprland.log" | tail -n 80
+    grep -vE "^ +[A-Za-z ]+$" "$XDG_RUNTIME_DIR/hyprland.log" | tail -n 80
     cat /tmp/seatd.log
     exit 1
 }
