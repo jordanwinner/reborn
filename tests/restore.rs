@@ -402,7 +402,11 @@ fn a_launch_runs_the_command_in_its_directory_without_waiting() {
         command: vec![
             "sh".into(),
             "-c".into(),
-            format!("sleep 0.3; pwd > '{}'", out.display()),
+            // Written aside then renamed, so that the file never shows up empty.
+            format!(
+                "sleep 0.3; pwd > '{0}.part'; mv '{0}.part' '{0}'",
+                out.display()
+            ),
         ],
         cwd: Some(tmp.0.clone()),
         titles: Vec::new(),
