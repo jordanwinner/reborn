@@ -82,21 +82,27 @@ fn places_and_maximizes_a_real_window() {
             width: 500,
             height: 300,
         },
-        desktop: Some(2),
+        desktop: opened.desktop,
         maximized: false,
     };
     kwin.place(opened.id, &target).expect("placed");
-    let placed = wait_for(&kwin, "the place, size and desktop", |w| {
-        is_it(w) && w.desktop == Some(2) && w.geometry == target.geometry
+    let placed = wait_for(&kwin, "the place and size", |w| {
+        is_it(w) && w.geometry == target.geometry
     });
     assert_eq!(
-        placed.geometry, target.geometry,
-        "what is read is what was asked"
+        placed.desktop, opened.desktop,
+        "still on the desktop in view"
     );
 
     target.maximized = true;
     kwin.place(opened.id, &target).expect("maximized");
     wait_for(&kwin, "the maximized window", |w| is_it(w) && w.maximized);
+
+    target.desktop = Some(2);
+    kwin.place(opened.id, &target).expect("sent away");
+    wait_for(&kwin, "the third desktop", |w| {
+        is_it(w) && w.desktop == Some(2) && w.maximized
+    });
 }
 
 #[test]
