@@ -62,12 +62,12 @@ if (window) {
     window.setMaximize(false, false);
     const frame = window.frameGeometry;
     const client = window.clientGeometry;
-    const wanted = window.frameGeometry;
-    wanted.x = target.x;
-    wanted.y = target.y;
-    wanted.width = target.width + frame.width - client.width;
-    wanted.height = target.height + frame.height - client.height;
-    window.frameGeometry = wanted;
+    window.frameGeometry = {
+        x: target.x,
+        y: target.y,
+        width: target.width + frame.width - client.width,
+        height: target.height + frame.height - client.height,
+    };
     if (target.maximized) {
         window.setMaximize(true, true);
     }
