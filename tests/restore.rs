@@ -120,6 +120,7 @@ fn applications_are_relaunched_from_their_installed_entry_only() {
             name: "kitty.desktop".into(),
             command: vec!["kitty".into(), "--single-instance".into()],
             cwd: Some(tmp.0.clone()),
+            titles: vec![None],
             windows: vec![placed(rect(10, 20, 800, 600))],
         }],
         "the Exec of the entry, never the saved arguments"
@@ -324,6 +325,7 @@ fn a_window_already_in_its_place_is_left_alone() {
         name: "kitty".into(),
         command: vec!["kitty".into()],
         cwd: None,
+        titles: Vec::new(),
         windows: vec![placed(rect(0, 0, 100, 100)), placed(rect(2, 2, 20, 20))],
     }];
     let mut assigner = Assigner::new(&launches, &HashSet::new());
@@ -357,6 +359,7 @@ fn new_windows_get_the_saved_places_of_their_application_in_order() {
         name: "kitty".into(),
         command: vec!["kitty".into()],
         cwd: None,
+        titles: Vec::new(),
         windows: vec![placed(rect(1, 1, 10, 10)), placed(rect(2, 2, 20, 20))],
     }];
     let mut assigner = Assigner::new(&launches, &HashSet::from([1]));
@@ -402,6 +405,7 @@ fn a_launch_runs_the_command_in_its_directory_without_waiting() {
             format!("sleep 0.3; pwd > '{}'", out.display()),
         ],
         cwd: Some(tmp.0.clone()),
+        titles: Vec::new(),
         windows: vec![],
     };
     let started = Instant::now();
@@ -429,6 +433,7 @@ fn a_missing_program_is_an_error() {
         name: "gone".into(),
         command: vec!["/nonexistent/program".into()],
         cwd: None,
+        titles: Vec::new(),
         windows: vec![],
     };
     assert!(restore::launch(&launch).is_err(), "reported, not ignored");
@@ -498,4 +503,120 @@ fn a_terminal_comes_back_once_per_window_each_in_its_folder() {
         "one launch per window; a folder that is gone is not asked for"
     );
     assert_eq!(plan.launches[1].windows, [placed(rect(100, 0, 800, 600))]);
+}
+
+const PROJECT_A: &str = "main.rs — alpha — Visual Studio Code";
+const PROJECT_B: &str = "notes.md — beta — Visual Studio Code";
+
+fn titled(id: u64, class: &str, title: &str) -> Window {
+    Window {
+        title: Some(title.into()),
+        ..window(id, class)
+    }
+}
+
+#[test]
+fn an_editor_that_reopens_its_folders_is_started_once_without_paths() {
+    let tmp = TempDir::new();
+    tmp.app("code.desktop", "/usr/share/code/code %F");
+    let mut vscode = saved_app(
+        "code.desktop",
+        &tmp.0,
+        &[
+            ("eDP-1", rect(0, 0, 800, 600)),
+            ("eDP-1", rect(900, 0, 800, 600)),
+        ],
+    );
+    vscode.windows[0].title = Some(PROJECT_A.into());
+    vscode.windows[1].title = Some(PROJECT_B.into());
+    let plan = restore::plan(
+        &snapshot(vec![vscode]),
+        &tmp.index(),
+        &[monitor("eDP-1", rect(0, 0, 1920, 1080))],
+        &[],
+    );
+    assert_eq!(plan.launches.len(), 1, "one start reopens every folder");
+    let launch = &plan.launches[0];
+    assert_eq!(
+        launch.command,
+        ["/usr/share/code/code"],
+        "a path would make it open that path instead of its last session"
+    );
+    assert_eq!(
+        launch.titles,
+        [Some(PROJECT_A.into()), Some(PROJECT_B.into())]
+    );
+}
+
+#[test]
+fn an_editor_window_gets_the_place_of_the_window_with_its_title() {
+    let tmp = TempDir::new();
+    tmp.app("code.desktop", "/usr/share/code/code %F");
+    let index = tmp.index();
+    let launches = vec![Launch {
+        desktop_id: "code.desktop".into(),
+        name: "Visual Studio Code".into(),
+        command: vec!["/usr/share/code/code".into()],
+        cwd: None,
+        titles: vec![Some(PROJECT_A.into()), Some(PROJECT_B.into())],
+        windows: vec![placed(rect(0, 0, 800, 600)), placed(rect(900, 0, 800, 600))],
+    }];
+    let mut assigner = Assigner::new(&launches, &HashSet::new());
+    assert_eq!(
+        assigner.assign(&[titled(1, "code", "Visual Studio Code")], &index),
+        vec![],
+        "still loading: which folder it shows is not known yet"
+    );
+    assert_eq!(
+        assigner.assign(
+            &[
+                titled(1, "code", "Visual Studio Code"),
+                titled(2, "code", PROJECT_B)
+            ],
+            &index
+        ),
+        vec![(2, placed(rect(900, 0, 800, 600)))],
+        "the editor reopens its windows in its own order"
+    );
+    assert_eq!(
+        assigner.assign(
+            &[titled(1, "code", PROJECT_A), titled(2, "code", PROJECT_B)],
+            &index
+        ),
+        vec![(1, placed(rect(0, 0, 800, 600)))]
+    );
+    assert!(assigner.done());
+}
+
+#[test]
+fn an_editor_window_with_no_saved_title_is_left_where_the_editor_put_it() {
+    let tmp = TempDir::new();
+    tmp.app("code.desktop", "/usr/share/code/code %F");
+    let index = tmp.index();
+    let launches = vec![Launch {
+        desktop_id: "code.desktop".into(),
+        name: "Visual Studio Code".into(),
+        command: vec!["/usr/share/code/code".into()],
+        cwd: None,
+        titles: vec![Some(PROJECT_A.into()), None],
+        windows: vec![placed(rect(0, 0, 800, 600)), placed(rect(900, 0, 800, 600))],
+    }];
+    let mut assigner = Assigner::new(&launches, &HashSet::new());
+    assert_eq!(
+        assigner.assign(
+            &[titled(3, "code", "untitled — Visual Studio Code")],
+            &index
+        ),
+        vec![],
+        "never given another window's place by order: the editor knows where it was"
+    );
+    assert!(!assigner.done(), "the window of alpha is still awaited");
+    assert_eq!(
+        assigner.assign(&[titled(4, "code", PROJECT_A)], &index),
+        vec![(4, placed(rect(0, 0, 800, 600)))]
+    );
+    assert!(
+        assigner.done(),
+        "a window with no title to match is not awaited"
+    );
 }
