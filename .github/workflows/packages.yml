@@ -1,6 +1,6 @@
 name: packages
 
-# Builds the .deb of reborn for each architecture, with a static (musl) binary so that it
+# Builds the .deb and the .rpm of reborn for each architecture, with a static (musl) binary so that it
 # installs on any Debian or Ubuntu still supported, whatever its C library.
 
 on:
@@ -24,9 +24,16 @@ jobs:
           targets: x86_64-unknown-linux-musl, aarch64-unknown-linux-musl
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo install --locked cargo-deb --version 3.8.0
+      - run: cargo install --locked cargo-generate-rpm --version 0.21.1
       - run: cargo deb --locked --target "$(uname -m)-unknown-linux-musl"
+      - run: cargo generate-rpm --target "$(uname -m)-unknown-linux-musl"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: deb-${{ matrix.runner }}
           path: target/*/debian/*.deb
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rpm-${{ matrix.runner }}
+          path: target/*/generate-rpm/*.rpm
           if-no-files-found: error
