@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use crate::hyprland::Hyprland;
+use crate::kwin::KWin;
 use crate::screen::{Monitor, Placement, Window};
 use crate::sway::Sway;
 use crate::x11::X11;
@@ -66,6 +67,13 @@ pub enum Compositor {
     Sway(PathBuf),
     /// The instance directory of Hyprland, holding its sockets.
     Hyprland(PathBuf),
+    /// KWin on the session bus at `bus`, under the name `service`; the scripts reborn
+    /// gives it are written in `scripts`.
+    KWin {
+        bus: String,
+        service: String,
+        scripts: PathBuf,
+    },
 }
 
 /// Connects to the first of `compositors` that answers, otherwise to the X server
@@ -82,6 +90,13 @@ pub fn connect(
         let found: Option<Box<dyn WindowSystem>> = match compositor {
             Compositor::Sway(socket) => Sway::connect(socket).ok().map(|s| Box::new(s) as _),
             Compositor::Hyprland(dir) => Hyprland::new(dir).ok().map(|h| Box::new(h) as _),
+            Compositor::KWin {
+                bus,
+                service,
+                scripts,
+            } => KWin::connect(bus, service, scripts)
+                .ok()
+                .map(|k| Box::new(k) as _),
         };
         if let Some(system) = found {
             return Ok(system);
