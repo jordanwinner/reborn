@@ -620,3 +620,41 @@ fn an_editor_window_with_no_saved_title_is_left_where_the_editor_put_it() {
         "a window with no title to match is not awaited"
     );
 }
+
+#[test]
+fn a_browser_is_started_once_without_a_page_and_its_windows_found_by_title() {
+    let tmp = TempDir::new();
+    tmp.app("firefox.desktop", "firefox %u");
+    let mut firefox = saved_app(
+        "firefox.desktop",
+        &tmp.0,
+        &[
+            ("eDP-1", rect(0, 0, 800, 600)),
+            ("eDP-1", rect(900, 0, 800, 600)),
+        ],
+    );
+    firefox.windows[0].title = Some("Mail — Mozilla Firefox".into());
+    firefox.windows[1].title = Some("News — Mozilla Firefox".into());
+    let index = tmp.index();
+    let plan = restore::plan(
+        &snapshot(vec![firefox]),
+        &index,
+        &[monitor("eDP-1", rect(0, 0, 1920, 1080))],
+        &[],
+    );
+    assert_eq!(
+        plan.launches.len(),
+        1,
+        "a second start would open a second session"
+    );
+    assert_eq!(
+        plan.launches[0].command,
+        ["firefox"],
+        "no page to open: the browser brings back its own tabs"
+    );
+    let mut assigner = Assigner::new(&plan.launches, &HashSet::new());
+    assert_eq!(
+        assigner.assign(&[titled(5, "firefox", "News — Mozilla Firefox")], &index),
+        vec![(5, placed(rect(900, 0, 800, 600)))]
+    );
+}
