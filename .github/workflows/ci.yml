@@ -81,9 +81,9 @@ jobs:
         with:
           persist-credentials: false
       - run: |
-          sudo modprobe vgem
+          sudo modprobe vkms
           ls -l /dev/dri
-      - run: docker run --rm --device /dev/dri/renderD128 -v "$PWD:/src" -w /src archlinux:latest .github/scripts/hyprland-session.sh
+      - run: docker run --rm --privileged -v /run/udev:/run/udev:ro -v "$PWD:/src" -w /src archlinux:latest .github/scripts/hyprland-session.sh
 
   msrv:
     runs-on: ubuntu-24.04
