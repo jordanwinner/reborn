@@ -295,7 +295,7 @@ fn restore_session(paths: &Paths, x: &dyn WindowSystem, started_at: u64) -> Resu
     for skipped in &plan.skipped {
         eprintln!("reborn: not restoring {}", describe(skipped));
     }
-    let existing: HashSet<u32> = x.windows().map_err(text)?.iter().map(|w| w.id).collect();
+    let existing: HashSet<u64> = x.windows().map_err(text)?.iter().map(|w| w.id).collect();
     let mut assigner = Assigner::new(&plan.launches, &existing);
     let mut journal = Journal {
         session_started_at: started_at,
