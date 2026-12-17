@@ -75,6 +75,12 @@ fn every_package_carries_the_version_of_the_crate() {
     for pkgbuild in ["aur/reborn/PKGBUILD", "aur/reborn-bin/PKGBUILD"] {
         assert_eq!(pkgver(&file(pkgbuild)), Some(version), "{pkgbuild}");
     }
+    let spec = file("rpm/reborn.spec");
+    assert!(
+        spec.lines()
+            .any(|l| l.split_whitespace().eq(["Version:", version])),
+        "the Version of dist/rpm/reborn.spec is {version}"
+    );
     let changelog = fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/debian/changelog"))
         .expect("the Debian changelog");
     assert!(
