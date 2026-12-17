@@ -40,10 +40,14 @@ fn sway() -> Sway {
 fn wait_for(sway: &Sway, what: &str, check: impl Fn(&Window) -> bool) -> Window {
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
-        if let Some(found) = sway.windows().expect("tree read").into_iter().find(&check) {
-            return found;
+        let windows = sway.windows().expect("tree read");
+        if let Some(found) = windows.iter().find(|w| check(w)) {
+            return found.clone();
         }
-        assert!(Instant::now() < deadline, "timed out waiting for {what}");
+        assert!(
+            Instant::now() < deadline,
+            "timed out waiting for {what}; sway shows {windows:#?}"
+        );
         thread::sleep(Duration::from_millis(100));
     }
 }
