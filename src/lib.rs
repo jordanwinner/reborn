@@ -8,6 +8,7 @@ pub mod gnome;
 pub mod hyprland;
 pub mod kwin;
 pub mod process;
+pub mod reopening;
 pub mod restore;
 pub mod screen;
 pub mod session;
