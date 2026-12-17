@@ -6,7 +6,7 @@ useradd --create-home tester
 chown -R tester .
 chmod a+rw /dev/dri/* 2> /dev/null || true
 su tester --shell /bin/bash --command 'bash -eu' <<'SESSION'
-export XDG_RUNTIME_DIR="$(mktemp -d)" HYPRLAND_HEADLESS_ONLY=1 AQ_TRACE=1
+export XDG_RUNTIME_DIR="$(mktemp -d)" HYPRLAND_HEADLESS_ONLY=1 AQ_TRACE=1 HYPRLAND_TRACE=1
 cat > "$XDG_RUNTIME_DIR/hyprland.lua" <<'LUA'
 hl.monitor({ output = "HEADLESS-1", mode = "1920x1080@60", position = "0x0", scale = "1" })
 hl.config({ animations = { enabled = false } })
@@ -15,8 +15,8 @@ cargo test --locked --test hyprland_live --test e2e --no-run
 Hyprland --config "$XDG_RUNTIME_DIR/hyprland.lua" > "$XDG_RUNTIME_DIR/hyprland.log" 2>&1 &
 for _ in $(seq 150); do ls "$XDG_RUNTIME_DIR"/hypr/*/.socket.sock > /dev/null 2>&1 && break; sleep 0.2; done
 socket="$(ls "$XDG_RUNTIME_DIR"/hypr/*/.socket.sock 2> /dev/null)" || {
-    tail -n 20 "$XDG_RUNTIME_DIR/hyprland.log"
-    grep -ihE "aq|backend|drm|gbm|egl|render|alloc|error" "$XDG_RUNTIME_DIR"/hypr/*/hyprland.log | tail -n 60
+    grep -ivE "^ +[a-z ]+$|initManagers" "$XDG_RUNTIME_DIR/hyprland.log" | tail -n 60
+    cat "$XDG_RUNTIME_DIR"/hypr/*/hyprland.log 2> /dev/null | grep -iE "aquamarine|crit|err" | tail -n 60
     exit 1
 }
 instance="$(dirname "$socket")"
