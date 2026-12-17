@@ -81,12 +81,11 @@ jobs:
         with:
           persist-credentials: false
       - run: |
-          sudo apt-get update > /dev/null
-          sudo apt-get install -y --no-install-recommends "linux-modules-extra-$(uname -r)" > /dev/null
-          sudo modprobe vkms
-          sudo modprobe vgem
-          ls -l /dev/dri
-      - run: docker run --rm --device /dev/dri -v "$PWD:/src" -w /src archlinux:latest .github/scripts/hyprland-session.sh
+          find "/lib/modules/$(uname -r)" -name 'vkms*' -o -name 'vgem*' -o -name 'virtio_gpu*'
+          sudo modprobe vkms || true
+          sudo modprobe vgem || true
+          ls -l /dev/dri || true
+      - run: docker run --rm $(ls /dev/dri/* 2> /dev/null | sed 's/^/--device /') -v "$PWD:/src" -w /src archlinux:latest .github/scripts/hyprland-session.sh
 
   msrv:
     runs-on: ubuntu-24.04
