@@ -2,6 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use reborn::backend::WindowSystem;
@@ -18,14 +19,19 @@ use reborn::x11::{Window, X11};
 const CLASS: &str = "RebornTerm";
 const SPOT: (i32, i32) = (300, 200);
 
+/// A machine of its own for one test. Machines share the one session under test, and
+/// each reborn sees every window in it, so only one machine runs at a time.
 struct Machine {
     root: PathBuf,
     children: Vec<Child>,
+    _alone: MutexGuard<'static, ()>,
 }
 
 impl Machine {
     fn new(launcher: &str) -> Self {
         static COUNTER: AtomicUsize = AtomicUsize::new(0);
+        static SESSION: Mutex<()> = Mutex::new(());
+        let alone = SESSION.lock().unwrap_or_else(PoisonError::into_inner);
         let root = std::env::temp_dir().join(format!(
             "reborn-e2e-{}-{}",
             std::process::id(),
@@ -42,6 +48,7 @@ impl Machine {
         Self {
             root,
             children: Vec::new(),
+            _alone: alone,
         }
     }
 
