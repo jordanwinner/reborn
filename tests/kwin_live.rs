@@ -42,15 +42,14 @@ fn kwin() -> KWin {
 fn wait_for(kwin: &KWin, what: &str, check: impl Fn(&Window) -> bool) -> Window {
     let deadline = Instant::now() + Duration::from_secs(15);
     loop {
-        if let Some(found) = kwin
-            .windows()
-            .expect("windows read")
-            .into_iter()
-            .find(&check)
-        {
-            return found;
+        let windows = kwin.windows().expect("windows read");
+        if let Some(found) = windows.iter().find(|w| check(w)) {
+            return found.clone();
         }
-        assert!(Instant::now() < deadline, "timed out waiting for {what}");
+        assert!(
+            Instant::now() < deadline,
+            "timed out waiting for {what}; KWin shows {windows:#?}"
+        );
         thread::sleep(Duration::from_millis(200));
     }
 }
