@@ -4,7 +4,7 @@
 
 /// Visual Studio Code and VSCodium, which reopen their folders, and the browsers, which
 /// restore their tabs, as packaged by their makers, distributions, Flathub and the Snap Store.
-const REOPENING: [&str; 26] = [
+pub const REOPENING: [&str; 26] = [
     "brave-browser",
     "chromium",
     "chromium-browser",
