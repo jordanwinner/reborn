@@ -23,6 +23,7 @@ const MANAGER_INTERFACE: &str = "zwlr_foreign_toplevel_manager_v1";
 const MANAGER_VERSION: u32 = 3;
 const OUTPUT_VERSION: u32 = 4;
 const MAX_MESSAGE: usize = 4096;
+const SESSION_MANAGERS: [&str; 2] = ["xdg_session_manager_v1", "xx_session_manager_v1"];
 const STATE_MAXIMIZED: u32 = 0;
 const SET_MAXIMIZED: u16 = 0;
 const UNSET_MAXIMIZED: u16 = 1;
@@ -162,6 +163,25 @@ impl Watch for Events {
     }
 }
 
+/// The session management protocol the compositor at `socket` offers, if any. With it,
+/// the apps that support it put their windows back themselves when they are relaunched.
+///
+/// # Errors
+///
+/// Fails if the compositor cannot be reached.
+pub fn session_management(socket: &Path) -> io::Result<Option<String>> {
+    let state = State::open(socket)?;
+    Ok(SESSION_MANAGERS
+        .into_iter()
+        .find(|name| {
+            state
+                .globals
+                .values()
+                .any(|(interface, _)| interface == name)
+        })
+        .map(str::to_owned))
+}
+
 /// The first process of the user whose program is named after `app_id`, such as `foot`
 /// for `foot` or `nautilus` for `org.gnome.Nautilus`.
 fn owner(app_id: &str, processes: &[(u32, String)]) -> Option<u32> {
@@ -226,7 +246,8 @@ struct State {
 }
 
 impl State {
-    fn connect(socket: &Path) -> io::Result<Self> {
+    /// Connects and reads the globals the compositor offers.
+    fn open(socket: &Path) -> io::Result<Self> {
         let mut state = Self {
             stream: UnixStream::connect(socket)?,
             next_id: REGISTRY + 1,
@@ -238,6 +259,12 @@ impl State {
         };
         state.send(DISPLAY, 1, &Args::default().uint(REGISTRY))?;
         state.roundtrip()?;
+        Ok(state)
+    }
+
+    /// Connects and follows the windows and screens.
+    fn connect(socket: &Path) -> io::Result<Self> {
+        let mut state = Self::open(socket)?;
         let globals: Vec<(u32, String, u32)> = state
             .globals
             .iter()
