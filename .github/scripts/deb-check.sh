@@ -2,7 +2,7 @@
 # Installs the .deb given as $1 on a fresh Debian, as root, and checks what it puts in
 # place and what it leaves behind, first without systemd, then with it.
 set -eu
-deb=$1
+deb=$(realpath "$1")
 ext=/usr/share/gnome-shell/extensions/reborn@pro1gramer-hic.github.io
 wants=/etc/systemd/user/graphical-session.target.wants/reborn.service
 
@@ -33,7 +33,7 @@ check_removed() {
 }
 
 echo "--- without systemd"
-! command -v systemctl
+if command -v systemctl; then echo "systemd is already there"; exit 1; fi
 check_installed
 check_removed
 
