@@ -1,0 +1,55 @@
+name: copr
+
+# Sends the source package of reborn to COPR, which builds it for every Fedora of the
+# project god-h1c/reborn, then installs reborn from there as a user would.
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - run: sh .github/scripts/rpm-sources.sh rpmsrc
+      - name: Build the source package
+        run: |
+          mkdir -m 777 out
+          docker run --rm -v "$PWD:/src:ro" -v "$PWD/out:/out" -w /src fedora:latest sh -euc '
+            dnf install -y -q rpm-build systemd-rpm-macros
+            rpmbuild -bs --define "_sourcedir /src/rpmsrc" --define "_srcrpmdir /out" dist/rpm/reborn.spec
+          '
+      - name: Build it on COPR and wait for every Fedora
+        env:
+          COPR_CONFIG: ${{ secrets.COPR_CONFIG }}
+        run: |
+          pip install --quiet copr-cli==2.9
+          config="$RUNNER_TEMP/copr"
+          printf '%s\n' "$COPR_CONFIG" > "$config"
+          copr-cli --config "$config" build god-h1c/reborn out/reborn-*.src.rpm
+          rm -f "$config"
+
+  check:
+    needs: publish
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install reborn from COPR on a fresh Fedora
+        run: |
+          docker run --rm -v "$PWD:/src:ro" -w /src fedora:latest sh -euc '
+            dnf install -y -q dnf-plugins-core
+            dnf copr enable -y god-h1c/reborn
+            dnf install -y reborn
+            reborn --version
+            rpm -q --qf "%{VENDOR} %{PACKAGER}\n" reborn
+          '
