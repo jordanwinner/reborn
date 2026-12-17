@@ -2,6 +2,7 @@ use std::collections::HashSet;
 use std::fmt::Display;
 use std::fs;
 use std::io;
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::{Arc, mpsc};
@@ -44,6 +45,7 @@ const POLL: Duration = Duration::from_millis(200);
 const PROC: &str = "/proc";
 
 struct Paths {
+    lock: PathBuf,
     snapshots: PathBuf,
     marker: PathBuf,
     journal: PathBuf,
@@ -62,6 +64,7 @@ impl Paths {
         }
         .join("reborn");
         Ok(Self {
+            lock: state.join("daemon.lock"),
             snapshots: state.join("snapshots"),
             marker: state.join("session.json"),
             journal: state.join("restore.json"),
@@ -289,7 +292,32 @@ fn restore_now(paths: &Paths) -> Result<(), String> {
     restore_session(paths, &*paths.window_system()?, now())
 }
 
+/// Takes the lock held by the daemon of the user while it runs, if no other daemon holds it.
+fn lock(path: &Path) -> io::Result<Option<fs::File>> {
+    if let Some(dir) = path.parent() {
+        fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(dir)?;
+    }
+    let file = fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .mode(0o600)
+        .open(path)?;
+    match rustix::fs::flock(&file, rustix::fs::FlockOperation::NonBlockingLockExclusive) {
+        Ok(()) => Ok(Some(file)),
+        Err(rustix::io::Errno::WOULDBLOCK) => Ok(None),
+        Err(e) => Err(e.into()),
+    }
+}
+
 fn daemon(paths: &Paths) -> Result<(), String> {
+    let Some(_lock) = lock(&paths.lock).map_err(text)? else {
+        eprintln!("reborn: the daemon is already running for this user");
+        return Ok(());
+    };
     restore::lower_priority().map_err(text)?;
     let started_at = now();
     let session = Session::new(&paths.marker);
