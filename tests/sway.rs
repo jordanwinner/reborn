@@ -1,12 +1,12 @@
 use std::collections::VecDeque;
 use std::io::{Read, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 
-use reborn::backend::{self, WindowSystem};
+use reborn::backend::{self, Compositor, WindowSystem};
 use reborn::screen::{Geometry, Monitor, Placement, Window};
 use reborn::sway::Sway;
 
@@ -124,7 +124,7 @@ fn connect(fake: &FakeSway) -> Sway {
     Sway::connect(&fake.socket).expect("connects to the fake sway")
 }
 
-fn find(windows: &[Window], id: u32) -> &Window {
+fn find(windows: &[Window], id: u64) -> &Window {
     windows.iter().find(|w| w.id == id).expect("window listed")
 }
 
@@ -323,6 +323,7 @@ fn the_watch_wakes_up_on_each_event_and_ends_with_the_connection() {
 #[test]
 fn sway_is_chosen_when_its_socket_is_known() {
     let fake = FakeSway::new(&[TREE], 0);
-    let system = backend::connect(Some(Path::new(&fake.socket)), None).expect("sway found");
+    let system =
+        backend::connect(&[Compositor::Sway(fake.socket.clone())], None).expect("sway found");
     assert_eq!(system.windows().expect("tree read").len(), 3);
 }

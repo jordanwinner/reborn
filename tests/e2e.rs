@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use reborn::backend::WindowSystem;
+use reborn::hyprland::Hyprland;
 use reborn::screen::{Geometry, Placement};
 use reborn::store::Store;
 use reborn::sway::Sway;
@@ -139,7 +140,8 @@ fn x11_a_session_cut_off_comes_back_where_it_was() {
         desktop: None,
         maximized: false,
     };
-    x.place(opened.id, &moved_to).expect("moved");
+    x.place(u32::try_from(opened.id).expect("an X11 window"), &moved_to)
+        .expect("moved");
     wait_for("the move", Duration::from_secs(5), || {
         terminal(&x).filter(|w| (w.geometry.x, w.geometry.y) == SPOT)
     });
@@ -174,38 +176,32 @@ fn x11_a_session_cut_off_comes_back_where_it_was() {
 
 const APP_ID: &str = "reborn-term";
 
-fn foot(sway: &Sway) -> Option<Window> {
-    sway.windows()
+fn foot(system: &dyn WindowSystem) -> Option<Window> {
+    system
+        .windows()
         .ok()?
         .into_iter()
         .find(|w| w.class.as_deref() == Some(APP_ID))
 }
 
-#[test]
-#[ignore = "needs a running sway and foot"]
-fn sway_a_session_cut_off_comes_back_on_its_workspace() {
+/// Under a tiling compositor: a terminal sent to workspace 3 comes back on workspace 3.
+fn a_session_cut_off_comes_back_on_its_workspace(system: &dyn WindowSystem) {
     let mut machine = Machine::new(&format!("Exec=foot --app-id={APP_ID} sleep 600\n"));
-    let sway = Sway::connect(
-        std::env::var_os("SWAYSOCK")
-            .expect("SWAYSOCK is set")
-            .as_ref(),
-    )
-    .expect("sway is running");
-
     let mut term = Command::new("foot")
         .args(["--app-id", APP_ID, "sleep", "600"])
         .spawn()
         .expect("foot starts");
-    let opened = wait_for("the terminal", Duration::from_secs(10), || foot(&sway));
+    let opened = wait_for("the terminal", Duration::from_secs(10), || foot(system));
     let workspace_3 = Placement {
         geometry: opened.geometry,
         desktop: Some(2),
         maximized: false,
     };
-    sway.place(opened.id, &workspace_3)
+    system
+        .place(opened.id, &workspace_3)
         .expect("sent to workspace 3");
     wait_for("the move", Duration::from_secs(5), || {
-        foot(&sway).filter(|w| w.desktop == Some(2))
+        foot(system).filter(|w| w.desktop == Some(2))
     });
 
     machine.reborn(&["daemon"]);
@@ -221,7 +217,7 @@ fn sway_a_session_cut_off_comes_back_on_its_workspace() {
 
     machine.power_cut(&mut term);
     wait_for("the terminal to disappear", Duration::from_secs(5), || {
-        foot(&sway).is_none().then_some(())
+        foot(system).is_none().then_some(())
     });
     machine.pretend_the_machine_rebooted();
 
@@ -229,7 +225,28 @@ fn sway_a_session_cut_off_comes_back_on_its_workspace() {
     let back = wait_for(
         "the terminal back on workspace 3",
         Duration::from_secs(30),
-        || foot(&sway).filter(|w| w.desktop == Some(2)),
+        || foot(system).filter(|w| w.desktop == Some(2)),
     );
     kill(back.pid);
+}
+
+fn environment(key: &str) -> PathBuf {
+    PathBuf::from(std::env::var_os(key).unwrap_or_else(|| panic!("{key} is set")))
+}
+
+#[test]
+#[ignore = "needs a running sway and foot"]
+fn sway_a_session_cut_off_comes_back_on_its_workspace() {
+    let sway = Sway::connect(&environment("SWAYSOCK")).expect("sway is running");
+    a_session_cut_off_comes_back_on_its_workspace(&sway);
+}
+
+#[test]
+#[ignore = "needs a running Hyprland and foot"]
+fn hyprland_a_session_cut_off_comes_back_on_its_workspace() {
+    let instance = environment("XDG_RUNTIME_DIR")
+        .join("hypr")
+        .join(environment("HYPRLAND_INSTANCE_SIGNATURE"));
+    let hyprland = Hyprland::new(&instance).expect("Hyprland is running");
+    a_session_cut_off_comes_back_on_its_workspace(&hyprland);
 }

@@ -108,7 +108,7 @@ fn overlap(a: Geometry, b: Geometry) -> i64 {
 /// A top-level window as announced by the window manager or the compositor.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Window {
-    pub id: u32,
+    pub id: u64,
     pub instance: Option<String>,
     pub class: Option<String>,
     pub title: Option<String>,

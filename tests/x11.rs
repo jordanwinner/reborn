@@ -143,7 +143,7 @@ fn lists_the_windows_announced_by_the_window_manager() {
         "a window that no longer exists is skipped"
     );
     let first = &windows[0];
-    assert_eq!(first.id, editor, "the client list order is kept");
+    assert_eq!(first.id, u64::from(editor), "the client list order is kept");
     assert_eq!(
         first.instance.as_deref(),
         Some("reborn-test"),

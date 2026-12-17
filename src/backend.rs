@@ -1,8 +1,9 @@
 //! What reborn needs from a window system, whether X11 or a Wayland compositor.
 
-use std::path::Path;
+use std::path::PathBuf;
 use std::sync::Arc;
 
+use crate::hyprland::Hyprland;
 use crate::screen::{Monitor, Placement, Window};
 use crate::sway::Sway;
 use crate::x11::X11;
@@ -31,7 +32,7 @@ pub trait WindowSystem {
     /// # Errors
     ///
     /// Fails if the window is gone or the request is refused.
-    fn place(&self, id: u32, target: &Placement) -> Result<(), Error>;
+    fn place(&self, id: u64, target: &Placement) -> Result<(), Error>;
 
     /// Opens a separate connection that wakes up on every change of the session.
     ///
@@ -58,18 +59,33 @@ pub trait Watch: Send + Sync {
     fn refresh(&self) -> Result<(), Error>;
 }
 
-/// Connects to sway through `sway_socket` (`$SWAYSOCK`) when it answers, otherwise to the
-/// X server `display` (`$DISPLAY` when `None`).
+/// A Wayland compositor that reborn can talk to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Compositor {
+    /// The IPC socket of sway, `$SWAYSOCK`.
+    Sway(PathBuf),
+    /// The instance directory of Hyprland, holding its sockets.
+    Hyprland(PathBuf),
+}
+
+/// Connects to the first of `compositors` that answers, otherwise to the X server
+/// `display` (`$DISPLAY` when `None`).
 ///
 /// # Errors
 ///
-/// Fails if neither can be reached; the error is the one of the X server.
+/// Fails if none can be reached; the error is the one of the X server.
 pub fn connect(
-    sway_socket: Option<&Path>,
+    compositors: &[Compositor],
     display: Option<&str>,
 ) -> Result<Box<dyn WindowSystem>, Error> {
-    if let Some(Ok(sway)) = sway_socket.map(Sway::connect) {
-        return Ok(Box::new(sway));
+    for compositor in compositors {
+        let found: Option<Box<dyn WindowSystem>> = match compositor {
+            Compositor::Sway(socket) => Sway::connect(socket).ok().map(|s| Box::new(s) as _),
+            Compositor::Hyprland(dir) => Hyprland::new(dir).ok().map(|h| Box::new(h) as _),
+        };
+        if let Some(system) = found {
+            return Ok(system);
+        }
     }
     Ok(Box::new(X11::connect(display)?))
 }

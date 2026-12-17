@@ -300,7 +300,7 @@ fn the_journal_and_the_quarantine_are_kept_on_disk() {
     );
 }
 
-fn window(id: u32, class: &str) -> Window {
+fn window(id: u64, class: &str) -> Window {
     Window {
         id,
         instance: None,

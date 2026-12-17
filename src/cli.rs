@@ -8,7 +8,7 @@ use std::sync::{Arc, mpsc};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use crate::backend::{self, WindowSystem};
+use crate::backend::{self, Compositor, WindowSystem};
 use crate::capture::capture;
 use crate::debounce::{self, Debounce};
 use crate::desktop::{self, Index};
@@ -48,7 +48,7 @@ struct Paths {
     journal: PathBuf,
     quarantine: PathBuf,
     data_dirs: Vec<PathBuf>,
-    sway_socket: Option<PathBuf>,
+    compositors: Vec<Compositor>,
 }
 
 impl Paths {
@@ -70,12 +70,28 @@ impl Paths {
                 var("XDG_DATA_HOME").as_deref(),
                 var("XDG_DATA_DIRS").as_deref(),
             ),
-            sway_socket: var("SWAYSOCK").map(PathBuf::from),
+            compositors: var("SWAYSOCK")
+                .map(|socket| Compositor::Sway(socket.into()))
+                .into_iter()
+                .chain(
+                    var("HYPRLAND_INSTANCE_SIGNATURE")
+                        .into_iter()
+                        .flat_map(|signature| {
+                            let runtime = var("XDG_RUNTIME_DIR").map(PathBuf::from);
+                            runtime
+                                .into_iter()
+                                .chain([PathBuf::from("/tmp")])
+                                .map(move |dir| {
+                                    Compositor::Hyprland(dir.join("hypr").join(&signature))
+                                })
+                        }),
+                )
+                .collect(),
         })
     }
 
     fn window_system(&self) -> Result<Box<dyn WindowSystem>, String> {
-        backend::connect(self.sway_socket.as_deref(), None).map_err(text)
+        backend::connect(&self.compositors, None).map_err(text)
     }
 
     fn store(&self) -> Store {
@@ -295,7 +311,7 @@ fn restore_session(paths: &Paths, x: &dyn WindowSystem, started_at: u64) -> Resu
     for skipped in &plan.skipped {
         eprintln!("reborn: not restoring {}", describe(skipped));
     }
-    let existing: HashSet<u32> = x.windows().map_err(text)?.iter().map(|w| w.id).collect();
+    let existing: HashSet<u64> = x.windows().map_err(text)?.iter().map(|w| w.id).collect();
     let mut assigner = Assigner::new(&plan.launches, &existing);
     let mut journal = Journal {
         session_started_at: started_at,
