@@ -1,0 +1,117 @@
+use std::path::Path;
+
+use crate::desktop::{DesktopEntry, Index};
+use crate::process;
+use crate::screen::{self, Monitor, Placement};
+use crate::snapshot::{App, FORMAT_VERSION, SavedWindow, Snapshot};
+use crate::x11::Window;
+
+const ROOT: u32 = 0;
+const PASSWORD_MANAGERS: [&str; 11] = [
+    "keepass",
+    "bitwarden",
+    "1password",
+    "enpass",
+    "seahorse",
+    "kwalletmanager",
+    "qtpass",
+    "protonpass",
+    "proton-pass",
+    "lastpass",
+    "secrets",
+];
+const PRIVATE_WINDOW_TITLES: [&str; 4] = [
+    "private browsing",
+    "navigation privée",
+    "incognito",
+    "inprivate",
+];
+
+/// A snapshot of the windows of `user`, taken at `taken_at` (seconds since the Unix epoch).
+///
+/// Only what can be relaunched safely is kept: windows whose process belongs to `user`
+/// (never root) and has an installed desktop entry. Password managers and private
+/// browsing windows are never saved, and secrets are masked in the arguments.
+#[must_use]
+pub fn capture(
+    windows: &[Window],
+    monitors: &[Monitor],
+    index: &Index,
+    proc_root: &Path,
+    user: u32,
+    taken_at: u64,
+) -> Snapshot {
+    let mut apps: Vec<(u32, App)> = Vec::new();
+    for window in windows {
+        let Some(pid) = window.pid else { continue };
+        if is_private(window) {
+            continue;
+        }
+        let saved = SavedWindow {
+            title: window.title.clone(),
+            monitor: screen::locate(window.geometry, monitors).map(|m| m.name.clone()),
+            placement: Placement {
+                geometry: window.geometry,
+                desktop: window.desktop,
+                maximized: window.maximized,
+            },
+        };
+        if let Some((_, app)) = apps.iter_mut().find(|(known, _)| *known == pid) {
+            app.windows.push(saved);
+            continue;
+        }
+        let Ok(running) = process::read(proc_root, pid) else {
+            continue;
+        };
+        if running.uid != user || running.uid == ROOT {
+            continue;
+        }
+        let names: Vec<&str> = [window.class.as_deref(), window.instance.as_deref()]
+            .into_iter()
+            .flatten()
+            .collect();
+        let Some(entry) = index.find(&names, Some(&running.exe)) else {
+            continue;
+        };
+        if is_password_manager(entry, &names) {
+            continue;
+        }
+        apps.push((
+            pid,
+            App {
+                desktop_id: entry.id.clone(),
+                name: entry.name.clone(),
+                args: process::redact(&running.args),
+                cwd: running.cwd,
+                windows: vec![saved],
+            },
+        ));
+    }
+    Snapshot {
+        version: FORMAT_VERSION,
+        taken_at,
+        monitors: monitors.to_vec(),
+        apps: apps.into_iter().map(|(_, app)| app).collect(),
+    }
+}
+
+fn is_private(window: &Window) -> bool {
+    window.title.as_deref().is_some_and(|title| {
+        let title = title.to_lowercase();
+        PRIVATE_WINDOW_TITLES
+            .iter()
+            .any(|marker| title.contains(marker))
+    })
+}
+
+fn is_password_manager(entry: &DesktopEntry, names: &[&str]) -> bool {
+    [entry.id.as_str(), entry.name.as_str()]
+        .iter()
+        .chain(names)
+        .any(|name| {
+            let name = name.to_lowercase();
+            PASSWORD_MANAGERS
+                .iter()
+                .any(|manager| name.contains(manager))
+        })
+}
