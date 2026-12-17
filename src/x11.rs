@@ -33,22 +33,7 @@ const STATE_REMOVE: u32 = 0;
 const STATE_ADD: u32 = 1;
 
 use crate::screen::Monitor;
-pub use crate::screen::{Geometry, Placement};
-
-/// A top-level window as announced by the window manager.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Window {
-    pub id: u32,
-    pub instance: Option<String>,
-    pub class: Option<String>,
-    pub title: Option<String>,
-    pub pid: Option<u32>,
-    /// The workspace, or `None` when the window is on all of them or the manager does not say.
-    pub desktop: Option<u32>,
-    /// The outer corner of the frame, decorations included, and the size of the window itself.
-    pub geometry: Geometry,
-    pub maximized: bool,
-}
+pub use crate::screen::{Geometry, Placement, Window};
 
 /// Why the X server could not be read.
 #[derive(Debug)]
