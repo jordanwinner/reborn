@@ -199,3 +199,16 @@ fn reads_the_current_process_from_the_real_proc() {
         "a running process has at least its program name"
     );
 }
+
+#[test]
+fn the_current_user_owns_the_files_it_creates() {
+    use std::os::unix::fs::MetadataExt;
+    let proc = FakeProc::new();
+    let file = proc.root().join("mine");
+    fs::write(&file, b"x").expect("file");
+    assert_eq!(
+        process::current_user().expect("readable"),
+        fs::metadata(&file).expect("metadata").uid(),
+        "the user running reborn, never the owner of /proc"
+    );
+}
