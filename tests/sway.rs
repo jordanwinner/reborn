@@ -260,11 +260,12 @@ fn moves_a_floating_window_to_its_workspace_place_and_size() {
             (GET_TREE, String::new()),
             (
                 RUN_COMMAND,
-                "[con_id=7] move container to workspace number 2, resize set 804 627, move position 100 50"
+                "[con_id=7] resize set 804 627, move position 100 50, move container to workspace number 2"
                     .into()
             ),
         ],
-        "the size asked from sway includes the borders and the title bar"
+        "the size asked from sway includes the borders and the title bar, and the workspace \
+         comes last since moving to a position goes to the visible workspace"
     );
 }
 
