@@ -58,6 +58,7 @@ assets = [
 summary = "Brings your Linux session back after any crash, power cut or forced shutdown"
 post_install_script = "dist/rpm/post_install.sh"
 pre_uninstall_script = "dist/rpm/pre_uninstall.sh"
+post_uninstall_script = "dist/rpm/post_uninstall.sh"
 assets = [
     { source = "target/release/reborn", dest = "/usr/bin/reborn", mode = "755" },
     { source = "dist/systemd/reborn.service", dest = "/usr/lib/systemd/user/reborn.service", mode = "644" },
