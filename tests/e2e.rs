@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use reborn::backend::WindowSystem;
+use reborn::gnome::Gnome;
 use reborn::hyprland::Hyprland;
 use reborn::kwin::KWin;
 use reborn::process;
@@ -252,6 +253,14 @@ fn hyprland_a_session_cut_off_comes_back_on_its_workspace() {
         .join(environment("HYPRLAND_INSTANCE_SIGNATURE"));
     let hyprland = Hyprland::new(&instance).expect("Hyprland is running");
     a_session_cut_off_comes_back_on_its_workspace(&hyprland);
+}
+
+#[test]
+#[ignore = "needs GNOME Shell with the reborn extension, and foot"]
+fn gnome_a_session_cut_off_comes_back_on_its_workspace() {
+    let bus = std::env::var("DBUS_SESSION_BUS_ADDRESS").expect("DBUS_SESSION_BUS_ADDRESS is set");
+    let gnome = Gnome::connect(&bus).expect("the reborn extension is running");
+    a_session_cut_off_comes_back_on_its_workspace(&gnome);
 }
 
 #[test]
