@@ -25,7 +25,10 @@ fn the_guide_lists_every_application_that_reopens_its_windows() {
 
 #[test]
 fn the_readme_points_to_the_guide() {
-    let readme = fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/README.md"))
-        .expect("the README");
-    assert!(readme.contains("(docs/adapters.md)"), "no link to the adapters guide");
+    let readme =
+        fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/README.md")).expect("the README");
+    assert!(
+        readme.contains("(docs/adapters.md)"),
+        "no link to the adapters guide"
+    );
 }
