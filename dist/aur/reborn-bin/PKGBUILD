@@ -1,0 +1,29 @@
+# Maintainer: pro1gramer-hic <229914866+pro1gramer-hic@users.noreply.github.com>
+pkgname=reborn-bin
+_pkgname=reborn
+pkgver=0.0.1
+pkgrel=1
+pkgdesc='Bring your Linux session back after any crash, power cut or forced shutdown (static binary)'
+arch=('x86_64' 'aarch64')
+url='https://github.com/pro1gramer-hic/reborn'
+license=('GPL-3.0-or-later')
+provides=("$_pkgname=$pkgver")
+conflicts=("$_pkgname")
+backup=('etc/xdg/autostart/reborn.desktop')
+install=reborn.install
+options=('!strip' '!debug')
+source_x86_64=("$url/releases/download/v$pkgver/$_pkgname-$pkgver-x86_64.tar.gz")
+source_aarch64=("$url/releases/download/v$pkgver/$_pkgname-$pkgver-aarch64.tar.gz")
+sha256sums_x86_64=('SKIP')
+sha256sums_aarch64=('SKIP')
+
+package() {
+    cd "$_pkgname-$pkgver-$CARCH"
+    install -Dm755 reborn "$pkgdir/usr/bin/reborn"
+    install -Dm644 reborn.service "$pkgdir/usr/lib/systemd/user/reborn.service"
+    install -Dm644 reborn.desktop "$pkgdir/etc/xdg/autostart/reborn.desktop"
+    install -Dm644 -t "$pkgdir/usr/share/gnome-shell/extensions/reborn@pro1gramer-hic.github.io" \
+        extension/reborn@pro1gramer-hic.github.io/*
+    install -Dm644 -t "$pkgdir/usr/share/doc/$pkgname" README.md adapters.md
+    install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
