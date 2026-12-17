@@ -11,6 +11,7 @@ use crate::screen::{self, Monitor, Placement, Window};
 use crate::session::Previous;
 use crate::snapshot::Snapshot;
 use crate::store::write_atomically;
+use crate::terminal;
 
 /// A machine going down this soon after a restore started is blamed on the restore.
 const GRACE_SECONDS: u64 = 120;
@@ -68,7 +69,7 @@ pub fn plan(
                 .push(Skipped::NotInstalled(app.desktop_id.clone()));
             continue;
         }
-        let windows = app
+        let windows: Vec<Placement> = app
             .windows
             .iter()
             .map(|w| Placement {
@@ -80,13 +81,25 @@ pub fn plan(
                 ..w.placement
             })
             .collect();
-        plan.launches.push(Launch {
+        let launch = |command: Vec<String>, windows: Vec<Placement>| Launch {
             desktop_id: app.desktop_id.clone(),
             name: app.name.clone(),
             command,
             cwd: app.cwd.is_dir().then(|| app.cwd.clone()),
             windows,
-        });
+        };
+        match terminal::folder_option(&app.desktop_id) {
+            Some(_) if windows.is_empty() => plan.launches.push(launch(command, windows)),
+            Some(option) => {
+                for (number, window) in windows.into_iter().enumerate() {
+                    let mut command = command.clone();
+                    let folder = app.folders.get(number).filter(|folder| folder.is_dir());
+                    command.extend(folder.map(|f| format!("{option}={}", f.display())));
+                    plan.launches.push(launch(command, vec![window]));
+                }
+            }
+            None => plan.launches.push(launch(command, windows)),
+        }
     }
     plan
 }
