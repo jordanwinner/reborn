@@ -1,5 +1,5 @@
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
@@ -7,9 +7,11 @@ use std::time::{Duration, Instant};
 use reborn::backend::WindowSystem;
 use reborn::hyprland::Hyprland;
 use reborn::kwin::KWin;
+use reborn::process;
 use reborn::screen::{Geometry, Placement};
 use reborn::store::Store;
 use reborn::sway::Sway;
+use reborn::wlroots::Wlroots;
 use reborn::x11::{Window, X11};
 
 const CLASS: &str = "RebornTerm";
@@ -259,4 +261,66 @@ fn kwin_a_session_cut_off_comes_back_on_its_workspace() {
     let bus = std::env::var("DBUS_SESSION_BUS_ADDRESS").expect("DBUS_SESSION_BUS_ADDRESS is set");
     let kwin = KWin::connect(&bus, "org.kde.KWin", &scripts).expect("KWin is running");
     a_session_cut_off_comes_back_on_its_workspace(&kwin);
+}
+
+const WLROOTS_TITLE: &str = "reborn-e2e-wlroots";
+
+fn titled(system: &dyn WindowSystem) -> Option<Window> {
+    system
+        .windows()
+        .ok()?
+        .into_iter()
+        .find(|w| w.title.as_deref() == Some(WLROOTS_TITLE))
+}
+
+/// Under a wlroots compositor, which tells neither place nor workspace: a maximized
+/// terminal comes back, maximized.
+#[test]
+#[ignore = "needs a running wlroots compositor that maximizes, and foot"]
+fn wlroots_a_session_cut_off_comes_back_maximized() {
+    let socket = environment("XDG_RUNTIME_DIR").join(environment("WAYLAND_DISPLAY"));
+    let user = process::current_user().expect("/proc is mounted");
+    let system = Wlroots::connect(&socket, Path::new("/proc"), user).expect("foreign-toplevel");
+    let mut machine = Machine::new(&format!(
+        "Exec=foot --title {WLROOTS_TITLE} sleep 600\nStartupWMClass=foot\n"
+    ));
+    let mut term = Command::new("foot")
+        .args(["--title", WLROOTS_TITLE, "sleep", "600"])
+        .spawn()
+        .expect("foot starts");
+    let opened = wait_for("the terminal", Duration::from_secs(10), || titled(&system));
+    let maximized = Placement {
+        geometry: opened.geometry,
+        desktop: None,
+        maximized: true,
+    };
+    let _ = system.place(opened.id, &maximized);
+    wait_for("the maximized terminal", Duration::from_secs(5), || {
+        titled(&system).filter(|w| w.maximized)
+    });
+
+    machine.reborn(&["daemon"]);
+    wait_for(
+        "a snapshot with the terminal",
+        Duration::from_secs(15),
+        || {
+            machine
+                .snapshot()
+                .filter(|s| s.contains("reborn-term.desktop") && s.contains("\"maximized\": true"))
+        },
+    );
+
+    machine.power_cut(&mut term);
+    wait_for("the terminal to disappear", Duration::from_secs(5), || {
+        titled(&system).is_none().then_some(())
+    });
+    machine.pretend_the_machine_rebooted();
+
+    machine.reborn(&["daemon"]);
+    let back = wait_for(
+        "the terminal back, maximized",
+        Duration::from_secs(30),
+        || titled(&system).filter(|w| w.maximized),
+    );
+    kill(back.pid);
 }
