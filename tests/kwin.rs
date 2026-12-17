@@ -229,8 +229,8 @@ fn lists_the_monitors() {
 #[test]
 fn places_a_window_with_a_script_that_knows_the_target() {
     let fake = FakeKWin::new(vec![
-        vec![("placed", Some("ok"))],
-        vec![("placed", Some("missing"))],
+        vec![("placed", Some("true"))],
+        vec![("placed", Some("false"))],
     ]);
     let kwin = fake.connect();
     let target = Placement {
