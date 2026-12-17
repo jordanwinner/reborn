@@ -86,7 +86,7 @@ impl WindowSystem for Sway {
             .collect())
     }
 
-    fn place(&self, id: u32, target: &Placement) -> Result<(), Error> {
+    fn place(&self, id: u64, target: &Placement) -> Result<(), Error> {
         let tree = self.request(GET_TREE, "")?;
         let node = find(&tree, id).ok_or_else(|| invalid(format!("sway has no window {id}")))?;
         let mut commands = Vec::new();
@@ -195,8 +195,8 @@ fn children(node: &Value) -> impl Iterator<Item = &Value> {
         .flatten()
 }
 
-fn find(node: &Value, id: u32) -> Option<&Value> {
-    if node["id"].as_u64() == Some(id.into()) {
+fn find(node: &Value, id: u64) -> Option<&Value> {
+    if node["id"].as_u64() == Some(id) {
         return Some(node);
     }
     children(node).find_map(|child| find(child, id))
@@ -225,7 +225,7 @@ fn view(node: &Value, desktop: Option<u32>) -> Option<Window> {
         (None, text(&node["app_id"]))
     };
     Some(Window {
-        id: u32::try_from(node["id"].as_u64()?).ok()?,
+        id: node["id"].as_u64()?,
         instance,
         class,
         title: text(&node["name"]),
