@@ -16,6 +16,18 @@ pub struct DesktopEntry {
     pub startup_wm_class: Option<String>,
 }
 
+impl DesktopEntry {
+    /// The command of `Exec`, without its field codes: reborn never passes files, URLs or icons.
+    #[must_use]
+    pub fn command(&self) -> Vec<String> {
+        tokens(&self.exec)
+            .iter()
+            .map(|token| without_field_codes(token))
+            .filter(|token| !token.is_empty())
+            .collect()
+    }
+}
+
 /// Every launchable application found in the XDG data directories.
 #[derive(Debug, Default)]
 pub struct Index {
@@ -48,6 +60,12 @@ impl Index {
             }
         }
         Ok(Self { entries })
+    }
+
+    /// The installed entry with desktop file id `id`.
+    #[must_use]
+    pub fn get(&self, id: &str) -> Option<&DesktopEntry> {
+        self.entries.iter().find(|e| e.id == id)
     }
 
     /// The entry of a window, from its names (Wayland `app_id`, X11 class and instance,
@@ -209,6 +227,19 @@ fn tokens(exec: &str) -> Vec<String> {
     }
     if !current.is_empty() {
         out.push(current);
+    }
+    out
+}
+
+fn without_field_codes(token: &str) -> String {
+    let mut out = String::with_capacity(token.len());
+    let mut chars = token.chars();
+    while let Some(c) = chars.next() {
+        if c != '%' {
+            out.push(c);
+        } else if chars.next() == Some('%') {
+            out.push('%');
+        }
     }
     out
 }
