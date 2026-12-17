@@ -35,8 +35,8 @@ fn the_readme_points_to_the_guide() {
 
 #[test]
 fn the_readme_tells_how_to_install_from_the_apt_repository() {
-    let readme = fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/README.md"))
-        .expect("the README");
+    let readme =
+        fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/README.md")).expect("the README");
     for needed in [
         "https://pro1gramer-hic.github.io/reborn/reborn.asc",
         "URIs: https://pro1gramer-hic.github.io/reborn",
