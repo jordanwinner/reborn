@@ -72,7 +72,7 @@ if (window) {
         window.setMaximize(true, true);
     }
 }
-send('placed', window ? 'ok' : 'missing');
+send('placed', window !== undefined);
 ";
 
 const WATCH_SCRIPT: &str = r"
@@ -229,9 +229,10 @@ impl WindowSystem for KWin {
             "maximized": target.maximized,
         });
         let body = format!("const target = {description};\n{PLACE}");
-        match self.ask("placed", &body)?.as_str() {
-            "ok" => Ok(()),
-            _ => Err(invalid(format!("KWin has no window {id:016x}")).into()),
+        if serde_json::from_str(&self.ask("placed", &body)?)? {
+            Ok(())
+        } else {
+            Err(invalid(format!("KWin has no window {id:016x}")).into())
         }
     }
 
