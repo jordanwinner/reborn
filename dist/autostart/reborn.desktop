@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=reborn
+Comment=Brings the session back after a crash or a power cut
+Exec=/usr/bin/reborn daemon
+NoDisplay=true
+X-systemd-skip=true
