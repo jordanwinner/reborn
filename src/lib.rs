@@ -1,3 +1,4 @@
+pub mod backend;
 pub mod capture;
 pub mod cli;
 pub mod debounce;
@@ -8,4 +9,5 @@ pub mod screen;
 pub mod session;
 pub mod snapshot;
 pub mod store;
+pub mod sway;
 pub mod x11;
