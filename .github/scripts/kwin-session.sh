@@ -21,7 +21,7 @@ on_the_bus() {
 }
 for _ in $(seq 150); do on_the_bus && break; sleep 0.2; done
 on_the_bus || { cat "$XDG_RUNTIME_DIR/kwin.log"; exit 1; }
-export WAYLAND_DISPLAY=wayland-reborn
+export WAYLAND_DISPLAY=wayland-reborn XDG_CURRENT_DESKTOP=KDE
 kwin_wayland --version
 cargo test --locked --test kwin_live -- --include-ignored --nocapture --test-threads=1 \
     || { cat "$XDG_RUNTIME_DIR/kwin.log"; exit 1; }
