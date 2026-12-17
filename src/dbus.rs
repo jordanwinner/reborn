@@ -45,6 +45,12 @@ pub struct Call {
 }
 
 impl Call {
+    /// The unique bus name of the caller, as the bus vouches for it.
+    #[must_use]
+    pub fn sender(&self) -> &str {
+        &self.sender
+    }
+
     #[must_use]
     pub fn path(&self) -> &str {
         &self.path
