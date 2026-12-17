@@ -1,0 +1,386 @@
+use std::collections::HashSet;
+use std::fmt::Display;
+use std::fs;
+use std::io;
+use std::os::unix::fs::MetadataExt;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::sync::{Arc, mpsc};
+use std::thread;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use crate::capture::capture;
+use crate::debounce::{self, Debounce};
+use crate::desktop::{self, Index};
+use crate::restore::{self, Assigner, Journal, Launch, Skipped};
+use crate::session::{self, Previous, Session};
+use crate::snapshot::Snapshot;
+use crate::store::Store;
+use crate::x11::X11;
+
+const USAGE: &str = "Usage: reborn <command>
+
+Bring your Linux session back after any crash, power cut or forced shutdown.
+
+Commands:
+  daemon               watch the session, and restore it first if the last one was cut off
+  status               show the session, the last snapshot and the quarantine
+  list                 list the applications of the last snapshot
+  restore [--dry-run]  restore the last snapshot now, or only show what would happen
+  forget               erase the snapshots, the restore journal and the quarantine
+  end                  mark the session as ended properly, at logout or shutdown
+
+Options:
+  -h, --help     show this help
+  -V, --version  show the version
+";
+
+const KEEP: usize = 5;
+const QUIET: Duration = Duration::from_secs(2);
+const MAX_WAIT: Duration = Duration::from_secs(10);
+const STAGGER: Duration = Duration::from_secs(1);
+const PLACE_TIMEOUT: Duration = Duration::from_secs(20);
+const POLL: Duration = Duration::from_millis(200);
+const PROC: &str = "/proc";
+
+struct Paths {
+    snapshots: PathBuf,
+    marker: PathBuf,
+    journal: PathBuf,
+    quarantine: PathBuf,
+    data_dirs: Vec<PathBuf>,
+}
+
+impl Paths {
+    fn from_env() -> Result<Self, String> {
+        let var = |key| std::env::var(key).ok().filter(|v: &String| !v.is_empty());
+        let home = var("HOME");
+        let state = match var("XDG_STATE_HOME") {
+            Some(dir) => PathBuf::from(dir),
+            None => Path::new(home.as_deref().ok_or("HOME is not set")?).join(".local/state"),
+        }
+        .join("reborn");
+        Ok(Self {
+            snapshots: state.join("snapshots"),
+            marker: state.join("session.json"),
+            journal: state.join("restore.json"),
+            quarantine: state.join("quarantine.json"),
+            data_dirs: desktop::data_dirs(
+                home.as_deref(),
+                var("XDG_DATA_HOME").as_deref(),
+                var("XDG_DATA_DIRS").as_deref(),
+            ),
+        })
+    }
+
+    fn store(&self) -> Store {
+        Store::new(&self.snapshots, KEEP)
+    }
+
+    fn latest(&self) -> Result<Option<Snapshot>, String> {
+        self.store()
+            .latest()
+            .map_err(text)?
+            .map(|bytes| Snapshot::from_json(&bytes).map_err(text))
+            .transpose()
+    }
+
+    fn index(&self) -> Result<Index, String> {
+        Index::load(&self.data_dirs).map_err(text)
+    }
+}
+
+/// Runs the command line `args` (without the program name) and returns the exit code.
+#[must_use]
+pub fn main(args: &[String]) -> ExitCode {
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let result = match args.as_slice() {
+        ["--version" | "-V"] => {
+            println!("reborn {}", env!("CARGO_PKG_VERSION"));
+            Ok(())
+        }
+        [] | ["--help" | "-h"] => {
+            print!("{USAGE}");
+            Ok(())
+        }
+        ["daemon"] => Paths::from_env().and_then(|p| daemon(&p)),
+        ["status"] => Paths::from_env().and_then(|p| status(&p)),
+        ["list"] => Paths::from_env().and_then(|p| list(&p)),
+        ["restore"] => Paths::from_env().and_then(|p| restore_now(&p)),
+        ["restore", "--dry-run"] => Paths::from_env().and_then(|p| dry_run(&p)),
+        ["forget"] => Paths::from_env().and_then(|p| forget(&p)),
+        ["end"] => Paths::from_env().and_then(|p| end(&p)),
+        _ => {
+            eprint!("reborn: unknown argument: {}\n\n{USAGE}", args.join(" "));
+            return ExitCode::from(2);
+        }
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("reborn: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn status(paths: &Paths) -> Result<(), String> {
+    let session = match Session::new(&paths.marker).previous(&session::boot_id().map_err(text)?) {
+        Previous::Unknown => "not started",
+        Previous::Clean => "ended properly",
+        Previous::StillRunning => "running",
+        Previous::Interrupted { .. } => "interrupted, it will be restored at the next start",
+    };
+    println!("session: {session}");
+    match paths.latest()? {
+        None => println!("snapshot: no snapshot yet"),
+        Some(snapshot) => println!(
+            "snapshot: {} applications, {} windows, saved {} ago",
+            snapshot.apps.len(),
+            snapshot.apps.iter().map(|a| a.windows.len()).sum::<usize>(),
+            age(now().saturating_sub(snapshot.taken_at)),
+        ),
+    }
+    let quarantined = restore::load_quarantine(&paths.quarantine);
+    if quarantined.is_empty() {
+        println!("quarantine: none");
+    } else {
+        println!("quarantine: {}", quarantined.join(", "));
+    }
+    Ok(())
+}
+
+fn list(paths: &Paths) -> Result<(), String> {
+    let Some(snapshot) = paths.latest()? else {
+        println!("no snapshot yet");
+        return Ok(());
+    };
+    for app in &snapshot.apps {
+        println!(
+            "{} ({}): {}",
+            app.name,
+            app.desktop_id,
+            count(app.windows.len(), "window")
+        );
+        println!("  {}", app.cwd.display());
+    }
+    Ok(())
+}
+
+fn dry_run(paths: &Paths) -> Result<(), String> {
+    let Some(snapshot) = paths.latest()? else {
+        println!("no snapshot yet");
+        return Ok(());
+    };
+    let monitors = X11::connect(None)
+        .and_then(|x| x.monitors())
+        .unwrap_or_else(|_| snapshot.monitors.clone());
+    let plan = restore::plan(
+        &snapshot,
+        &paths.index()?,
+        &monitors,
+        &restore::load_quarantine(&paths.quarantine),
+    );
+    for launch in &plan.launches {
+        println!(
+            "would start: {}: {} in {}, {}",
+            launch.name,
+            shell_words(&launch.command),
+            launch
+                .cwd
+                .as_deref()
+                .map_or_else(|| "the home directory".into(), |d| d.display().to_string()),
+            count(launch.windows.len(), "window"),
+        );
+    }
+    for skipped in &plan.skipped {
+        println!("skipped: {}", describe(skipped));
+    }
+    Ok(())
+}
+
+fn forget(paths: &Paths) -> Result<(), String> {
+    let forgotten = paths.store().clear().map_err(text)?;
+    for file in [&paths.journal, &paths.quarantine] {
+        match fs::remove_file(file) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(text(e)),
+            _ => {}
+        }
+    }
+    println!(
+        "forgot {}, the restore journal and the quarantine",
+        count(forgotten, "snapshot")
+    );
+    Ok(())
+}
+
+fn end(paths: &Paths) -> Result<(), String> {
+    Session::new(&paths.marker).end().map_err(text)
+}
+
+fn restore_now(paths: &Paths) -> Result<(), String> {
+    restore::lower_priority().map_err(text)?;
+    let x = X11::connect(None).map_err(text)?;
+    restore_session(paths, &x, now())
+}
+
+fn daemon(paths: &Paths) -> Result<(), String> {
+    restore::lower_priority().map_err(text)?;
+    let started_at = now();
+    let session = Session::new(&paths.marker);
+    let previous = session
+        .begin(&session::boot_id().map_err(text)?, started_at)
+        .map_err(text)?;
+    if let Some(suspect) = restore::suspect(previous, Journal::load(&paths.journal).as_ref()) {
+        restore::quarantine(&paths.quarantine, suspect).map_err(text)?;
+        eprintln!(
+            "reborn: {suspect} was started just before the machine went down; \
+             it is not restored any more (`reborn forget` to undo)"
+        );
+    }
+    let x = X11::connect(None).map_err(text)?;
+    if matches!(previous, Previous::Interrupted { .. }) {
+        restore_session(paths, &x, started_at)?;
+    }
+
+    let watcher = Arc::new(X11::connect(None).map_err(text)?);
+    let (tx, changes) = mpsc::channel();
+    let events = Arc::clone(&watcher);
+    thread::spawn(move || while events.next_change().is_ok() && tx.send(()).is_ok() {});
+
+    let user = fs::metadata(PROC).map_err(text)?.uid();
+    let store = paths.store();
+    let mut last: Option<Snapshot> = None;
+    let mut save = || -> Result<(), String> {
+        watcher.subscribe().map_err(text)?;
+        let snapshot = capture(
+            &x.windows().map_err(text)?,
+            &x.monitors().map_err(text)?,
+            &paths.index()?,
+            Path::new(PROC),
+            user,
+            now(),
+        );
+        let is_new = last
+            .as_ref()
+            .is_none_or(|l| l.apps != snapshot.apps || l.monitors != snapshot.monitors);
+        if is_new {
+            store
+                .save(&snapshot.to_json().map_err(text)?)
+                .map_err(text)?;
+            last = Some(snapshot);
+        }
+        session.alive(now()).map_err(text)
+    };
+    report(save());
+    debounce::run(&changes, Debounce::new(QUIET, MAX_WAIT), || report(save()));
+    Ok(())
+}
+
+fn restore_session(paths: &Paths, x: &X11, started_at: u64) -> Result<(), String> {
+    let Some(snapshot) = paths.latest()? else {
+        return Ok(());
+    };
+    let index = paths.index()?;
+    let plan = restore::plan(
+        &snapshot,
+        &index,
+        &x.monitors().map_err(text)?,
+        &restore::load_quarantine(&paths.quarantine),
+    );
+    for skipped in &plan.skipped {
+        eprintln!("reborn: not restoring {}", describe(skipped));
+    }
+    let existing: HashSet<u32> = x.windows().map_err(text)?.iter().map(|w| w.id).collect();
+    let mut assigner = Assigner::new(&plan.launches, &existing);
+    let mut journal = Journal {
+        session_started_at: started_at,
+        launched: Vec::new(),
+    };
+    for launch in &plan.launches {
+        journal.launched.push(launch.desktop_id.clone());
+        journal.save(&paths.journal).map_err(text)?;
+        start(launch);
+        place_new_windows(x, &index, &mut assigner, Instant::now() + STAGGER)?;
+    }
+    place_new_windows(x, &index, &mut assigner, Instant::now() + PLACE_TIMEOUT)
+}
+
+fn start(launch: &Launch) {
+    if let Err(e) = restore::launch(launch) {
+        eprintln!("reborn: cannot start {}: {e}", launch.name);
+    }
+}
+
+fn place_new_windows(
+    x: &X11,
+    index: &Index,
+    assigner: &mut Assigner,
+    until: Instant,
+) -> Result<(), String> {
+    loop {
+        for (id, place) in assigner.assign(&x.windows().map_err(text)?, index) {
+            if let Err(e) = x.place(id, &place) {
+                eprintln!("reborn: cannot place window {id}: {e}");
+            }
+        }
+        if assigner.done() || Instant::now() >= until {
+            return Ok(());
+        }
+        thread::sleep(POLL);
+    }
+}
+
+fn report(result: Result<(), String>) {
+    if let Err(e) = result {
+        eprintln!("reborn: {e}");
+    }
+}
+
+fn describe(skipped: &Skipped) -> String {
+    match skipped {
+        Skipped::NotInstalled(id) => format!("{id} (not installed)"),
+        Skipped::Quarantined(id) => format!("{id} (quarantined)"),
+    }
+}
+
+fn shell_words(words: &[String]) -> String {
+    words
+        .iter()
+        .map(|w| {
+            if w.is_empty() || w.contains(char::is_whitespace) {
+                format!("'{w}'")
+            } else {
+                w.clone()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn count(n: usize, noun: &str) -> String {
+    if n == 1 {
+        format!("1 {noun}")
+    } else {
+        format!("{n} {noun}s")
+    }
+}
+
+fn age(seconds: u64) -> String {
+    match seconds {
+        0..60 => format!("{seconds} s"),
+        60..3600 => format!("{} min", seconds / 60),
+        3600..86_400 => format!("{} h", seconds / 3600),
+        _ => format!("{} d", seconds / 86_400),
+    }
+}
+
+fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+fn text(e: impl Display) -> String {
+    e.to_string()
+}
