@@ -5,8 +5,10 @@ use std::sync::Arc;
 
 use crate::hyprland::Hyprland;
 use crate::kwin::KWin;
+use crate::process;
 use crate::screen::{Monitor, Placement, Window};
 use crate::sway::Sway;
+use crate::wlroots::Wlroots;
 use crate::x11::X11;
 
 /// Any failure of a window system.
@@ -74,6 +76,8 @@ pub enum Compositor {
         service: String,
         scripts: PathBuf,
     },
+    /// A wlroots compositor at the Wayland `socket`, whose processes are in `proc_root`.
+    Wlroots { socket: PathBuf, proc_root: PathBuf },
 }
 
 /// Connects to the first of `compositors` that answers, otherwise to the X server
@@ -97,6 +101,10 @@ pub fn connect(
             } => KWin::connect(bus, service, scripts)
                 .ok()
                 .map(|k| Box::new(k) as _),
+            Compositor::Wlroots { socket, proc_root } => process::current_user()
+                .and_then(|user| Wlroots::connect(socket, proc_root, user))
+                .ok()
+                .map(|w| Box::new(w) as _),
         };
         if let Some(system) = found {
             return Ok(system);

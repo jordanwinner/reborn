@@ -74,6 +74,25 @@ jobs:
           cargo test --locked --test sway_live -- --include-ignored --nocapture --test-threads=1
           cargo test --locked --test e2e sway_ -- --include-ignored --nocapture
 
+  wlroots:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends labwc foot
+      - run: cargo test --locked --test wlroots_live --test e2e --no-run
+      - run: |
+          export XDG_RUNTIME_DIR="$(mktemp -d)" WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman WLR_HEADLESS_OUTPUTS=1
+          labwc > "$XDG_RUNTIME_DIR/labwc.log" 2>&1 &
+          for _ in $(seq 50); do [ -S "$XDG_RUNTIME_DIR/wayland-0" ] && break; sleep 0.2; done
+          [ -S "$XDG_RUNTIME_DIR/wayland-0" ] || { cat "$XDG_RUNTIME_DIR/labwc.log"; exit 1; }
+          export WAYLAND_DISPLAY=wayland-0
+          cargo test --locked --test wlroots_live -- --include-ignored --nocapture --test-threads=1
+          cargo test --locked --test e2e wlroots_ -- --include-ignored --nocapture
+
   kwin:
     runs-on: ubuntu-24.04
     steps:

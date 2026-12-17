@@ -118,6 +118,12 @@ fn compositors(var: &dyn Fn(&str) -> Option<String>) -> Vec<Compositor> {
             scripts: runtime.join("reborn"),
         });
     }
+    if let (Some(display), Some(runtime)) = (var("WAYLAND_DISPLAY"), &runtime) {
+        found.push(Compositor::Wlroots {
+            socket: runtime.join(display),
+            proc_root: PathBuf::from("/proc"),
+        });
+    }
     found
 }
 
