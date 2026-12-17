@@ -53,3 +53,17 @@ assets = [
     ["README.md", "usr/share/doc/reborn/", "644"],
     ["docs/adapters.md", "usr/share/doc/reborn/", "644"],
 ]
+
+[package.metadata.generate-rpm]
+summary = "Brings your Linux session back after any crash, power cut or forced shutdown"
+post_install_script = "dist/rpm/post_install.sh"
+pre_uninstall_script = "dist/rpm/pre_uninstall.sh"
+assets = [
+    { source = "target/release/reborn", dest = "/usr/bin/reborn", mode = "755" },
+    { source = "dist/systemd/reborn.service", dest = "/usr/lib/systemd/user/reborn.service", mode = "644" },
+    { source = "dist/autostart/reborn.desktop", dest = "/etc/xdg/autostart/reborn.desktop", mode = "644", config = "noreplace" },
+    { source = "extension/reborn@pro1gramer-hic.github.io/*", dest = "/usr/share/gnome-shell/extensions/reborn@pro1gramer-hic.github.io/", mode = "644" },
+    { source = "README.md", dest = "/usr/share/doc/reborn/README.md", mode = "644", doc = true },
+    { source = "docs/adapters.md", dest = "/usr/share/doc/reborn/adapters.md", mode = "644", doc = true },
+    { source = "LICENSE", dest = "/usr/share/licenses/reborn/LICENSE", mode = "644", doc = true },
+]
