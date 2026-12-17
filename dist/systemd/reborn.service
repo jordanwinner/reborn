@@ -1,0 +1,18 @@
+[Unit]
+Description=reborn, brings the session back after a crash or a power cut
+Documentation=https://github.com/pro1gramer-hic/reborn
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=/usr/bin/reborn daemon
+ExecStop=/usr/bin/reborn end
+# The applications reborn starts again live in its cgroup: stopping or restarting
+# reborn must leave them running. For the same reason the service has no sandboxing
+# option, which every restored application would inherit.
+KillMode=process
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target
