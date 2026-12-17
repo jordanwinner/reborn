@@ -93,6 +93,29 @@ jobs:
           docker run --rm -v "$PWD:/src:ro" -w /src archlinux:latest \
             sh .github/scripts/aur-check.sh ${{ matrix.package }}
 
+  copr:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - name: Gather the sources and the vendored crates of the coming tag
+        run: sh .github/scripts/rpm-sources.sh rpmsrc
+      - name: Build the source package, then rebuild it offline, as COPR does
+        run: |
+          mkdir -m 777 out
+          docker run --rm -v "$PWD:/src:ro" -v "$PWD/out:/out" -w /src fedora:latest sh -euc '
+            dnf install -y -q rpm-build systemd-rpm-macros cargo rust
+            rpmbuild -bs --define "_sourcedir /src/rpmsrc" --define "_srcrpmdir /out" dist/rpm/reborn.spec
+            rpmbuild --rebuild --define "_rpmdir /out" /out/reborn-*.src.rpm 2>&1 | tail -20
+          '
+          find out -name '*.rpm'
+      - name: Install, check and remove the result on a fresh Fedora
+        run: |
+          docker run --rm -v "$PWD:/src:ro" -w /src fedora:latest \
+            sh .github/scripts/rpm-check.sh "$(find out -name 'reborn-[0-9]*.x86_64.rpm')"
+
   apt:
     needs: packages
     runs-on: ubuntu-24.04
