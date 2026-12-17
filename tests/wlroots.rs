@@ -110,14 +110,14 @@ impl Fake {
     }
 
     /// Opens a new window: every client that bound the manager hears of it.
-    fn open(&self, toplevel: Toplevel) {
+    fn open(&self, toplevel: &Toplevel) {
         let mut shared = self.shared.lock().expect("shared");
         shared.toplevels.push(toplevel.clone());
         let Shared {
             clients, handles, ..
         } = &mut *shared;
         for (client, known) in clients.iter_mut().zip(handles.iter_mut()) {
-            known.extend(announce(client, &toplevel));
+            known.extend(announce(client, toplevel));
         }
     }
 
@@ -384,7 +384,7 @@ fn ids_stay_the_same_from_one_reading_to_the_next() {
     let fake = Fake::new(vec![foot()]);
     let wlroots = fake.connect();
     let first = wlroots.windows().expect("windows read");
-    fake.open(firefox());
+    fake.open(&firefox());
     let second = wlroots.windows().expect("windows read again");
     assert_eq!(second.len(), 2, "the new window is seen");
     assert_eq!(first[0].id, second[0].id);
@@ -434,7 +434,7 @@ fn the_watch_wakes_up_when_a_window_opens() {
         let fake = Arc::clone(&fake);
         move || {
             thread::sleep(Duration::from_millis(300));
-            fake.open(firefox());
+            fake.open(&firefox());
         }
     });
     watch.next_change().expect("woken up");
