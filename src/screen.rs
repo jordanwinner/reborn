@@ -1,5 +1,8 @@
+use serde::{Deserialize, Serialize};
+
 /// Position on the desktop (top-left corner) and size, in pixels.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Geometry {
     pub x: i32,
     pub y: i32,
@@ -8,11 +11,22 @@ pub struct Geometry {
 }
 
 /// A screen of the desktop, named after its output (`eDP-1`, `HDMI-1`…).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Monitor {
     pub name: String,
     pub area: Geometry,
     pub primary: bool,
+}
+
+/// Where a window should go back to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Placement {
+    pub geometry: Geometry,
+    /// The workspace, or `None` to leave it where the window manager put it.
+    pub desktop: Option<u32>,
+    pub maximized: bool,
 }
 
 /// The monitor showing the largest part of `window`, if any part is visible.
