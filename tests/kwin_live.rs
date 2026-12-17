@@ -14,7 +14,8 @@ impl Terminal {
     fn open(app_id: &str) -> Self {
         Self(
             Command::new("foot")
-                .args(["--app-id", app_id, "sleep", "60"])
+                .args(["--override", "resize-by-cells=no", "--app-id", app_id])
+                .args(["sleep", "60"])
                 .spawn()
                 .expect("foot starts"),
         )
