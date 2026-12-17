@@ -31,7 +31,7 @@ Windows restarts registered apps after an update or a sign-out, but only apps th
 | M1 | session snapshot and restore on X11 |
 | M2 | Wayland: Sway, Hyprland, KDE Plasma |
 | M3 | GNOME (Shell extension) |
-| M4 | app adapters: terminals, editors, browsers |
+| M4 | app adapters: terminals, editors, browsers ([guide](docs/adapters.md)) |
 | M5 | native packages and v0.1.0 |
 
 ## Development
