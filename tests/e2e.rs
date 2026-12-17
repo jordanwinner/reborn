@@ -139,7 +139,8 @@ fn x11_a_session_cut_off_comes_back_where_it_was() {
         desktop: None,
         maximized: false,
     };
-    x.place(opened.id, &moved_to).expect("moved");
+    x.place(u32::try_from(opened.id).expect("an X11 window"), &moved_to)
+        .expect("moved");
     wait_for("the move", Duration::from_secs(5), || {
         terminal(&x).filter(|w| (w.geometry.x, w.geometry.y) == SPOT)
     });

@@ -103,7 +103,7 @@ fn monitors() -> Vec<Monitor> {
     ]
 }
 
-fn window(id: u32, class: &str, title: &str, pid: Option<u32>, x: i32) -> Window {
+fn window(id: u64, class: &str, title: &str, pid: Option<u32>, x: i32) -> Window {
     Window {
         id,
         instance: Some(class.to_lowercase()),

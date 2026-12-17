@@ -124,7 +124,7 @@ fn connect(fake: &FakeSway) -> Sway {
     Sway::connect(&fake.socket).expect("connects to the fake sway")
 }
 
-fn find(windows: &[Window], id: u32) -> &Window {
+fn find(windows: &[Window], id: u64) -> &Window {
     windows.iter().find(|w| w.id == id).expect("window listed")
 }
 
