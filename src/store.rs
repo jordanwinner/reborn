@@ -150,7 +150,7 @@ fn ensure_private(path: &Path, directory: bool) -> io::Result<()> {
     };
     let problem = if !expected_kind {
         Some("is a link or not the expected kind of file")
-    } else if meta.uid() != fs::metadata("/proc/self")?.uid() {
+    } else if meta.uid() != crate::process::current_user()? {
         Some("belongs to another user")
     } else if meta.mode() & WRITABLE_BY_OTHERS != 0 {
         Some("can be changed by other users")
