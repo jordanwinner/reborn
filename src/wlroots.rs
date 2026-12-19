@@ -249,7 +249,7 @@ impl State {
     /// Connects and reads the globals the compositor offers.
     fn open(socket: &Path) -> io::Result<Self> {
         let mut state = Self {
-            stream: UnixStream::connect(socket)?,
+            stream: crate::process::connect_to_own(socket)?,
             next_id: REGISTRY + 1,
             outputs: BTreeMap::new(),
             toplevels: BTreeMap::new(),
