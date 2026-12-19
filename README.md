@@ -41,7 +41,7 @@ Windows restarts registered apps after an update or a sign-out, but only apps th
 - survives a power cut: the session is saved continuously and written atomically
 - puts each window back on the right screen and workspace, and inside the visible area if a screen is gone
 - transparent: see and choose what will be restored before it happens
-- private by default: password managers, private browsing and root processes are never restored
+- private by default: password managers, authenticators, Tor Browser, private browsing and root processes are never restored; command lines are never saved, and window titles only for the browsers and editors that need them
 
 ## Principles
 
