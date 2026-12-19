@@ -1,5 +1,5 @@
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
@@ -7,6 +7,10 @@ const PREFIX: &str = "snapshot-";
 const TEMP_PREFIX: &str = ".snapshot-";
 const TEMP_SUFFIX: &str = ".tmp";
 const WRITABLE_BY_OTHERS: u32 = 0o022;
+/// Far above any real snapshot: hundreds of windows take a few hundred KiB.
+const MAX_SNAPSHOT: u64 = 16 << 20;
+/// Far above any of the small state files: the session marker, the journal, the quarantine.
+pub(crate) const MAX_STATE_FILE: u64 = 64 << 10;
 
 /// Snapshots on disk, written so that a power cut can never leave a broken one behind.
 ///
@@ -64,9 +68,7 @@ impl Store {
         let Some(seq) = self.sequences()?.last().copied() else {
             return Ok(None);
         };
-        let path = self.dir.join(format!("{PREFIX}{seq:020}"));
-        ensure_private(&path, false)?;
-        fs::read(path).map(Some)
+        read_private(&self.dir.join(format!("{PREFIX}{seq:020}")), MAX_SNAPSHOT).map(Some)
     }
 
     /// Removes every snapshot and leftover temporary file, and returns how many snapshots
@@ -141,8 +143,42 @@ impl Store {
     }
 }
 
-fn ensure_private(path: &Path, directory: bool) -> io::Result<()> {
-    let meta = fs::symlink_metadata(path)?;
+/// Fails unless `path` is a directory, or a file, that is no link, belongs to the user and
+/// cannot be changed by others.
+pub(crate) fn ensure_private(path: &Path, directory: bool) -> io::Result<()> {
+    check_private(path, &fs::symlink_metadata(path)?, directory)
+}
+
+/// Reads the file at `path` if it is private to the user, as [`ensure_private`] says, and
+/// no longer than `limit` bytes. A link is never followed. Any of these is refused with
+/// [`io::ErrorKind::PermissionDenied`].
+pub(crate) fn read_private(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
+    let opened = rustix::fs::open(
+        path,
+        rustix::fs::OFlags::RDONLY | rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::CLOEXEC,
+        rustix::fs::Mode::empty(),
+    );
+    let file = File::from(match opened {
+        Err(rustix::io::Errno::LOOP) => return Err(refused(path, "is a link")),
+        other => other?,
+    });
+    check_private(path, &file.metadata()?, false)?;
+    let mut bytes = Vec::new();
+    file.take(limit.saturating_add(1)).read_to_end(&mut bytes)?;
+    if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > limit {
+        return Err(refused(path, "is longer than reborn ever writes"));
+    }
+    Ok(bytes)
+}
+
+fn refused(path: &Path, why: &str) -> io::Error {
+    io::Error::new(
+        io::ErrorKind::PermissionDenied,
+        format!("{}: {why}", path.display()),
+    )
+}
+
+fn check_private(path: &Path, meta: &fs::Metadata, directory: bool) -> io::Result<()> {
     let expected_kind = if directory {
         meta.is_dir()
     } else {
@@ -157,13 +193,7 @@ fn ensure_private(path: &Path, directory: bool) -> io::Result<()> {
     } else {
         None
     };
-    match problem {
-        Some(why) => Err(io::Error::new(
-            io::ErrorKind::PermissionDenied,
-            format!("{}: {why}", path.display()),
-        )),
-        None => Ok(()),
-    }
+    problem.map_or(Ok(()), |why| Err(refused(path, why)))
 }
 
 /// Writes `content` to `path` so that a power cut leaves either the old file or the new one.
