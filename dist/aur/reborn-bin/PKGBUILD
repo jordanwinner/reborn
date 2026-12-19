@@ -14,8 +14,8 @@ install=reborn.install
 options=('!strip' '!debug')
 source_x86_64=("$url/releases/download/v$pkgver/$_pkgname-$pkgver-x86_64.tar.gz")
 source_aarch64=("$url/releases/download/v$pkgver/$_pkgname-$pkgver-aarch64.tar.gz")
-sha256sums_x86_64=('ebcdb28a5b87ac628d13ce69b222e7844e927c8d2368e8d540ff431574900045')
-sha256sums_aarch64=('943cb4684f3081d7e49983c9b0d93914995ed2faffb6779856541a03a75acc34')
+sha256sums_x86_64=('2a257f5b48bdca71331026e819fa165dce99a327715a6d71fdde2a56b248903a')
+sha256sums_aarch64=('e44c93928beb7b2e755f16e694e4aad1c8b58bd569b07b2dabe9b1d59a6bae18')
 
 package() {
     cd "$_pkgname-$pkgver-$CARCH"
