@@ -4,6 +4,14 @@ fn file(path: &str) -> String {
     fs::read_to_string(format!("{}/dist/{path}", env!("CARGO_MANIFEST_DIR"))).expect(path)
 }
 
+fn workflow(name: &str) -> String {
+    let path = format!(
+        "{}/.github/workflows/{name}.yml",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    fs::read_to_string(&path).expect(&path)
+}
+
 fn has(text: &str, line: &str) -> bool {
     text.lines().any(|l| l.trim() == line)
 }
@@ -127,8 +135,7 @@ fn jobs(workflow: &str) -> Vec<(String, String)> {
 #[test]
 fn the_publishing_secrets_reach_only_jobs_of_protected_environments() {
     for name in ["apt", "copr", "release", "ci", "packages"] {
-        let workflow = file(&format!(".github/workflows/{name}.yml"));
-        for (job, body) in jobs(&workflow) {
+        for (job, body) in jobs(&workflow(name)) {
             if body.contains("secrets.") {
                 assert!(
                     has(&body, "environment: release") || body.contains("name: github-pages"),
@@ -141,7 +148,7 @@ fn the_publishing_secrets_reach_only_jobs_of_protected_environments() {
 
 #[test]
 fn a_release_is_never_built_from_the_cache() {
-    let packages = file(".github/workflows/packages.yml");
+    let packages = workflow("packages");
     let cache = packages
         .lines()
         .position(|line| line.contains("Swatinem/rust-cache"))
