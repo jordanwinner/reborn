@@ -1,6 +1,7 @@
 use std::fs;
 use std::io;
 use std::os::unix::fs::MetadataExt;
+use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 
 /// What reborn needs to know about a running process to start it again.
@@ -63,4 +64,32 @@ pub fn children(proc_root: &Path, parent: u32) -> Vec<u32> {
 /// Fails if `/proc` is not mounted.
 pub fn current_user() -> io::Result<u32> {
     Ok(fs::metadata("/proc/self")?.uid())
+}
+
+/// Connects to the Unix socket at `path`, if the process serving it runs as `user`: another
+/// account that put a socket there cannot pass for the compositor.
+///
+/// # Errors
+///
+/// Fails if nothing listens on `path`, or with [`io::ErrorKind::PermissionDenied`] if its
+/// server runs as someone else.
+pub fn connect_to(path: &Path, user: u32) -> io::Result<UnixStream> {
+    let stream = UnixStream::connect(path)?;
+    let server = rustix::net::sockopt::socket_peercred(&stream)?.uid.as_raw();
+    if server != user {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            format!("{}: served by user {server}, not {user}", path.display()),
+        ));
+    }
+    Ok(stream)
+}
+
+/// [`connect_to`] for the user running reborn.
+///
+/// # Errors
+///
+/// As [`connect_to`], or if `/proc` is not mounted.
+pub fn connect_to_own(path: &Path) -> io::Result<UnixStream> {
+    connect_to(path, current_user()?)
 }

@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::store::write_atomically;
+use crate::store::{MAX_STATE_FILE, read_private, write_atomically};
 
 const BOOT_ID: &str = "/proc/sys/kernel/random/boot_id";
 
@@ -115,7 +115,7 @@ impl Session {
     }
 
     fn read(&self) -> Option<Marker> {
-        serde_json::from_slice(&fs::read(&self.path).ok()?).ok()
+        serde_json::from_slice(&read_private(&self.path, MAX_STATE_FILE).ok()?).ok()
     }
 
     fn write(&self, marker: &Marker) -> io::Result<()> {

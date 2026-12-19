@@ -1,5 +1,4 @@
 use std::collections::{HashSet, VecDeque};
-use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -11,7 +10,7 @@ use crate::reopening;
 use crate::screen::{self, Monitor, Placement, Window};
 use crate::session::Previous;
 use crate::snapshot::Snapshot;
-use crate::store::write_atomically;
+use crate::store::{MAX_STATE_FILE, read_private, write_atomically};
 use crate::terminal;
 
 /// A machine going down this soon after a restore started is blamed on the restore.
@@ -130,7 +129,7 @@ impl Journal {
     /// The journal at `path`, if there is a readable one.
     #[must_use]
     pub fn load(path: &Path) -> Option<Self> {
-        serde_json::from_slice(&fs::read(path).ok()?).ok()
+        serde_json::from_slice(&read_private(path, MAX_STATE_FILE).ok()?).ok()
     }
 
     /// Writes the journal so that it survives a power cut.
@@ -164,7 +163,7 @@ pub fn suspect(previous: Previous, journal: Option<&Journal>) -> Option<&str> {
 /// The desktop ids that are not restored any more.
 #[must_use]
 pub fn load_quarantine(path: &Path) -> Vec<String> {
-    fs::read(path)
+    read_private(path, MAX_STATE_FILE)
         .ok()
         .and_then(|bytes| serde_json::from_slice(&bytes).ok())
         .unwrap_or_default()

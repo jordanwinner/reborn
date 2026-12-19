@@ -53,7 +53,7 @@ impl Hyprland {
     }
 
     fn request(&self, command: &str) -> io::Result<String> {
-        let mut stream = UnixStream::connect(self.dir.join(COMMANDS))?;
+        let mut stream = crate::process::connect_to_own(&self.dir.join(COMMANDS))?;
         stream.set_read_timeout(Some(TIMEOUT))?;
         stream.write_all(command.as_bytes())?;
         let mut reply = String::new();
@@ -156,7 +156,7 @@ impl WindowSystem for Hyprland {
     }
 
     fn watch(&self) -> Result<Arc<dyn Watch>, Error> {
-        let stream = UnixStream::connect(self.dir.join(EVENTS))?;
+        let stream = crate::process::connect_to_own(&self.dir.join(EVENTS))?;
         Ok(Arc::new(Events(Mutex::new(BufReader::new(stream)))))
     }
 }

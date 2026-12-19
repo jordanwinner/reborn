@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::fmt::Display;
 use std::fs;
 use std::io;
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::{Arc, mpsc};
@@ -122,8 +122,8 @@ fn compositors(var: &dyn Fn(&str) -> Option<String>) -> Vec<Compositor> {
     }
     let runtime = var("XDG_RUNTIME_DIR").map(PathBuf::from);
     if let Some(signature) = var("HYPRLAND_INSTANCE_SIGNATURE") {
-        for dir in runtime.iter().cloned().chain([PathBuf::from("/tmp")]) {
-            found.push(Compositor::Hyprland(dir.join("hypr").join(&signature)));
+        if let Some(runtime) = &runtime {
+            found.push(Compositor::Hyprland(runtime.join("hypr").join(&signature)));
         }
     }
     let desktop = |name: &str| {
@@ -329,12 +329,17 @@ fn lock(path: &Path) -> io::Result<Option<fs::File>> {
             .mode(0o700)
             .create(dir)?;
     }
-    let file = fs::OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .mode(0o600)
-        .open(path)?;
+    let file = fs::File::from(
+        rustix::fs::open(
+            path,
+            rustix::fs::OFlags::CREATE
+                | rustix::fs::OFlags::WRONLY
+                | rustix::fs::OFlags::NOFOLLOW
+                | rustix::fs::OFlags::CLOEXEC,
+            rustix::fs::Mode::from_raw_mode(0o600),
+        )
+        .map_err(|e| io::Error::new(e.kind(), format!("{}: {e}", path.display())))?,
+    );
     match rustix::fs::flock(&file, rustix::fs::FlockOperation::NonBlockingLockExclusive) {
         Ok(()) => Ok(Some(file)),
         Err(rustix::io::Errno::WOULDBLOCK) => Ok(None),
