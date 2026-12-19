@@ -28,10 +28,52 @@ sudo apt install reborn
 
 The key that signs the repository has the fingerprint `000C E354 19BB DF49 A038  8277 7A89 DD1A 1788 20E7`.
 
+### Fedora
+
+Fedora 43 and later, x86_64 and aarch64, from [COPR](https://copr.fedorainfracloud.org/coprs/god-h1c/reborn/):
+
+```sh
+sudo dnf copr enable god-h1c/reborn
+sudo dnf install reborn
+```
+
+### Arch Linux
+
+The `reborn` and `reborn-bin` packages are on their way to the AUR. Until then, build one from [`dist/aur`](dist/aur) with `makepkg -si`, then enable it for your user: `systemctl --user enable reborn.service`.
+
+### After installing
+
 reborn then starts with every graphical session. On GNOME, log out and back in once, then run `gnome-extensions enable reborn@pro1gramer-hic.github.io`.
 
 To remove it, see [Uninstall](docs/uninstall.md).
 
+
+## Use
+
+There is nothing to do: reborn saves the session each time a window opens, moves or closes. After a crash, a power cut or a forced shutdown, it brings the session back when you log in again. A session you closed properly is not restored.
+
+To see what it knows, and what it would do:
+
+```sh
+reborn status              # the session, the last snapshot, the quarantine
+reborn list                # the applications of the last snapshot
+reborn restore --dry-run   # what a restore would start, and where it would put each window
+reborn restore             # restore the last snapshot now
+reborn forget              # erase the snapshots, the restore journal and the quarantine
+```
+
+If the machine goes down again while an application is being restored, that application is put in quarantine. It is not restored any more, until `reborn forget`.
+
+## Desktops
+
+| Desktop | Applications | Windows placed |
+|---|---|---|
+| X11: Xfce, MATE, Cinnamon, i3, Openbox… | ✓ | screen, place, size, workspace, maximized |
+| sway | ✓ | workspace; place and size of floating windows |
+| Hyprland | ✓ | workspace; place and size of floating windows |
+| KDE Plasma (KWin, Wayland) | ✓ | screen, place, size, workspace, maximized |
+| GNOME (Wayland), with the reborn extension | ✓ | screen, place, size, workspace, maximized |
+| other wlroots compositors (Wayfire, river, labwc…) | ✓ | maximized only: their protocol allows no more |
 
 ## Why
 
@@ -59,9 +101,12 @@ Windows restarts registered apps after an update or a sign-out, but only apps th
 | M2 | Wayland: Sway, Hyprland, KDE Plasma |
 | M3 | GNOME (Shell extension) |
 | M4 | app adapters: terminals, editors, browsers ([guide](docs/adapters.md)) |
-| M5 | native packages and v0.1.0 |
+| M5 | native packages, security audit and v0.1.0 |
+| M6 | contributors: guides, good first issues, distribution packages |
 
-## Development
+## Contributing
+
+Contributions are welcome. A desktop or an application that comes back badly, a package for your distribution, a fix: start with [CONTRIBUTING.md](CONTRIBUTING.md). Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md). A security flaw is reported privately, as [SECURITY.md](SECURITY.md) explains.
 
 ```sh
 cargo test
