@@ -13,6 +13,7 @@ use crate::dbus::{Bus, Value};
 use crate::screen::{Geometry, Monitor, Placement, Window};
 
 const SERVICE: &str = "org.reborn.Shell";
+const SHELL: &str = "org.gnome.Shell";
 const PATH: &str = "/org/reborn/Shell";
 const INTERFACE: &str = "org.reborn.Shell";
 
@@ -20,36 +21,40 @@ const INTERFACE: &str = "org.reborn.Shell";
 pub struct Gnome {
     bus: Bus,
     address: String,
+    /// The unique bus name of GNOME Shell, which runs the extension.
+    owner: String,
 }
 
 impl Gnome {
-    /// Connects to the bus at `address` and checks that the extension is on it.
+    /// Connects to the bus at `address` and checks that the extension is on it, inside
+    /// GNOME Shell: `org.reborn.Shell` must belong to the client that owns
+    /// `org.gnome.Shell`. Every call then goes to that client only.
     ///
     /// # Errors
     ///
-    /// Fails if the bus cannot be reached or the extension is not running.
+    /// Fails if the bus cannot be reached, the extension is not running, or another
+    /// program holds its name.
     pub fn connect(address: &str) -> io::Result<Self> {
         let bus = Bus::connect(address)?;
-        let owned = bus.call(
-            "org.freedesktop.DBus",
-            "/org/freedesktop/DBus",
-            "org.freedesktop.DBus",
-            "NameHasOwner",
-            &[Value::Str(SERVICE.into())],
-        )?;
-        if owned != [Value::Bool(true)] {
-            return Err(invalid(
-                "the reborn GNOME Shell extension is not running".into(),
-            ));
+        let owner = bus.owner(SERVICE).map_err(|e| {
+            invalid(format!(
+                "the reborn GNOME Shell extension is not running: {e}"
+            ))
+        })?;
+        if bus.owner(SHELL).ok().as_deref() != Some(owner.as_str()) {
+            return Err(invalid(format!(
+                "{SERVICE} is held by {owner}, which is not GNOME Shell"
+            )));
         }
         Ok(Self {
             bus,
             address: address.to_owned(),
+            owner,
         })
     }
 
     fn ask(&self, member: &str, args: &[Value]) -> io::Result<Vec<Value>> {
-        self.bus.call(SERVICE, PATH, INTERFACE, member, args)
+        self.bus.call(&self.owner, PATH, INTERFACE, member, args)
     }
 
     fn json(&self, member: &str) -> io::Result<String> {
@@ -98,18 +103,29 @@ impl WindowSystem for Gnome {
 
     fn watch(&self) -> Result<Arc<dyn Watch>, Error> {
         let events = Bus::connect(&self.address)?;
-        events.call(SERVICE, PATH, INTERFACE, "Watch", &[])?;
-        Ok(Arc::new(Events(events)))
+        events.call(&self.owner, PATH, INTERFACE, "Watch", &[])?;
+        Ok(Arc::new(Events {
+            bus: events,
+            owner: self.owner.clone(),
+        }))
     }
 }
 
-struct Events(Bus);
+/// The calls GNOME Shell makes when windows change, told from those of anyone else.
+struct Events {
+    bus: Bus,
+    owner: String,
+}
 
 impl Watch for Events {
     fn next_change(&self) -> Result<(), Error> {
-        let call = self.0.next_call(None)?;
-        self.0.reply(&call, &[])?;
-        Ok(())
+        loop {
+            let call = self.bus.next_call(None)?;
+            self.bus.reply(&call, &[])?;
+            if call.sender() == self.owner {
+                return Ok(());
+            }
+        }
     }
 
     fn refresh(&self) -> Result<(), Error> {
