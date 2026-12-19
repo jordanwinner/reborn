@@ -26,6 +26,8 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --locked
       - run: cargo test --locked
+      - name: Check that reborn refuses root
+        run: cargo test --locked --test cli -- --ignored
       - name: Check the user service and the autostart entry with their own tools
         run: |
           sudo apt-get update -q
