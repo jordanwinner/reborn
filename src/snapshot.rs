@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::screen::{Monitor, Placement};
 
 /// The version written in every snapshot; files of another version are not read.
-pub const FORMAT_VERSION: u32 = 1;
+pub const FORMAT_VERSION: u32 = 2;
 
 /// Everything needed to bring a session back: screens, applications and their windows.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -25,8 +25,6 @@ pub struct Snapshot {
 pub struct App {
     pub desktop_id: String,
     pub name: String,
-    /// The command line, with secrets masked.
-    pub args: Vec<String>,
     pub cwd: PathBuf,
     /// The folders its shells were working in, for a terminal.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -38,6 +36,7 @@ pub struct App {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SavedWindow {
+    /// Kept only for an application that reopens its own windows, to find them again.
     pub title: Option<String>,
     /// The monitor it was on, by name.
     pub monitor: Option<String>,
