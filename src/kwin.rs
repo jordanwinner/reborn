@@ -10,7 +10,7 @@ use std::io;
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::Deserialize;
 
@@ -97,29 +97,25 @@ pub struct KWin {
     bus: Bus,
     address: String,
     service: String,
+    /// The unique bus name of KWin: only its calls are believed.
+    owner: String,
     scripts: PathBuf,
     runs: Cell<u32>,
 }
 
 impl KWin {
     /// Connects to the bus at `address` and checks that `service` (`org.kde.KWin`) is on
-    /// it. Scripts are written in `scripts`, created private to the user.
+    /// it. Scripts are written in `scripts`, created private to the user. From then on,
+    /// only calls from the client that owns `service` are believed.
     ///
     /// # Errors
     ///
     /// Fails if the bus cannot be reached, KWin is not on it, or `scripts` cannot be made.
     pub fn connect(address: &str, service: &str, scripts: &Path) -> io::Result<Self> {
         let bus = Bus::connect(address)?;
-        let owned = bus.call(
-            "org.freedesktop.DBus",
-            "/org/freedesktop/DBus",
-            "org.freedesktop.DBus",
-            "NameHasOwner",
-            &[Value::Str(service.into())],
-        )?;
-        if owned != [Value::Bool(true)] {
-            return Err(invalid(format!("{service} is not on the session bus")));
-        }
+        let owner = bus
+            .owner(service)
+            .map_err(|e| invalid(format!("{service} is not on the session bus: {e}")))?;
         fs::DirBuilder::new()
             .recursive(true)
             .mode(0o700)
@@ -128,6 +124,7 @@ impl KWin {
             bus,
             address: address.to_owned(),
             service: service.to_owned(),
+            owner,
             scripts: scripts.to_path_buf(),
             runs: Cell::new(0),
         })
@@ -185,14 +182,19 @@ impl KWin {
         Ok(())
     }
 
+    /// Waits for KWin to send `member`, at most [`ANSWER_TIMEOUT`] in all, however many
+    /// other calls arrive meanwhile.
     fn answer(&self, member: &str) -> io::Result<String> {
+        let deadline = Instant::now() + ANSWER_TIMEOUT;
         loop {
-            let call = self
-                .bus
-                .next_call(Some(ANSWER_TIMEOUT))
+            let left = deadline.saturating_duration_since(Instant::now());
+            let call = Some(left)
+                .filter(|left| !left.is_zero())
+                .ok_or_else(|| invalid("the time is up".into()))
+                .and_then(|left| self.bus.next_call(Some(left)))
                 .map_err(|e| invalid(format!("KWin did not run the reborn script in time: {e}")))?;
             self.bus.reply(&call, &[])?;
-            if call.member() == member {
+            if call.sender() == self.owner && call.member() == member {
                 if let [Value::Str(answer)] = call.args() {
                     return Ok(answer.clone());
                 }
@@ -241,17 +243,28 @@ impl WindowSystem for KWin {
         self.unload(WATCH)?;
         let path = self.scripts.join(format!("{WATCH}.js"));
         self.load(WATCH, &path, &script(events.name(), WATCH_SCRIPT))?;
-        Ok(Arc::new(Events(events)))
+        Ok(Arc::new(Events {
+            bus: events,
+            owner: self.owner.clone(),
+        }))
     }
 }
 
-struct Events(Bus);
+/// The calls KWin makes when windows change, told from those of anyone else.
+struct Events {
+    bus: Bus,
+    owner: String,
+}
 
 impl Watch for Events {
     fn next_change(&self) -> Result<(), Error> {
-        let call = self.0.next_call(None)?;
-        self.0.reply(&call, &[])?;
-        Ok(())
+        loop {
+            let call = self.bus.next_call(None)?;
+            self.bus.reply(&call, &[])?;
+            if call.sender() == self.owner {
+                return Ok(());
+            }
+        }
     }
 
     fn refresh(&self) -> Result<(), Error> {
