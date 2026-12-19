@@ -45,6 +45,7 @@ const STAGGER: Duration = Duration::from_secs(1);
 const PLACE_TIMEOUT: Duration = Duration::from_secs(20);
 const POLL: Duration = Duration::from_millis(200);
 const PROC: &str = "/proc";
+const ROOT: u32 = 0;
 
 struct Paths {
     lock: PathBuf,
@@ -156,12 +157,27 @@ fn compositors(var: &dyn Fn(&str) -> Option<String>) -> Vec<Compositor> {
 /// Runs the command line `args` (without the program name) and returns the exit code.
 pub fn main(args: &[String]) -> ExitCode {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    if crate::process::current_user().is_ok_and(|user| user == ROOT) {
+        if matches!(
+            args.as_slice(),
+            [] | ["--version" | "-V" | "--help" | "-h" | "banner"]
+        ) {
+            return run(&args);
+        }
+        eprintln!("reborn: never run as root; reborn saves and restores the session of a user");
+        return ExitCode::FAILURE;
+    }
     if !matches!(args.first(), Some(&("daemon" | "banner"))) {
         if let Ok(paths) = Paths::from_env() {
             banner::welcome(&paths.welcomed);
         }
     }
-    let result = match args.as_slice() {
+    run(&args)
+}
+
+/// Runs the command `args`, without the welcome banner.
+fn run(args: &[&str]) -> ExitCode {
+    let result = match args {
         ["--version" | "-V"] => {
             println!("reborn {}", env!("CARGO_PKG_VERSION"));
             Ok(())
