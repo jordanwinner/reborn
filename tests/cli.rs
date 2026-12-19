@@ -46,3 +46,36 @@ fn unknown_argument_fails_with_usage_on_stderr() {
         "the usage should follow the error"
     );
 }
+
+#[test]
+#[ignore = "needs passwordless sudo, as in the CI"]
+fn root_gets_only_the_banner_the_help_and_the_version() {
+    let home = std::env::temp_dir().join(format!("reborn-root-{}", std::process::id()));
+    std::fs::create_dir_all(&home).expect("home");
+    let as_root = |args: &[&str]| {
+        Command::new("sudo")
+            .args(["-n", "env"])
+            .arg(format!("HOME={}", home.display()))
+            .arg(env!("CARGO_BIN_EXE_reborn"))
+            .args(args)
+            .output()
+            .expect("sudo runs")
+    };
+    for allowed in [&["--version"][..], &["--help"], &["banner"]] {
+        let out = as_root(allowed);
+        assert!(out.status.success(), "{allowed:?} as root: {out:?}");
+    }
+    let out = as_root(&["status"]);
+    assert!(
+        !out.status.success() && String::from_utf8_lossy(&out.stderr).contains("root"),
+        "reborn never runs as root: {out:?}"
+    );
+    assert!(
+        !home.join(".local").exists(),
+        "and leaves no folder owned by root in the user's home"
+    );
+    let _ = Command::new("sudo")
+        .args(["-n", "rm", "-rf"])
+        .arg(&home)
+        .status();
+}
