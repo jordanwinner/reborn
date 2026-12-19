@@ -144,7 +144,7 @@ fn ids(snapshot: &Snapshot) -> Vec<&str> {
 }
 
 #[test]
-fn an_application_is_saved_with_its_windows_and_masked_arguments() {
+fn an_application_is_saved_with_its_windows_and_never_its_arguments() {
     let f = Fixture::new();
     f.app("kitty.desktop", "kitty", "kitty", None);
     f.process(42, &["kitty", "--password=hunter2"], "/usr/bin/kitty", ME);
@@ -159,10 +159,10 @@ fn an_application_is_saved_with_its_windows_and_masked_arguments() {
         ("kitty.desktop", "kitty"),
         "found through its desktop entry"
     );
-    assert_eq!(
-        app.args,
-        vec!["kitty", "--password=***"],
-        "secrets never reach the disk"
+    let json = String::from_utf8(snapshot.to_json().expect("serializable")).expect("utf-8");
+    assert!(
+        !json.contains("hunter2") && !json.contains("\"args\""),
+        "the command line never reaches the disk: {json}"
     );
     assert_eq!(
         app.cwd,
@@ -170,7 +170,10 @@ fn an_application_is_saved_with_its_windows_and_masked_arguments() {
         "working directory from /proc"
     );
     let saved = &app.windows[0];
-    assert_eq!(saved.title.as_deref(), Some("notes"), "title kept");
+    assert_eq!(
+        saved.title, None,
+        "the title of an application that does not reopen its windows is not kept"
+    );
     assert_eq!(
         saved.monitor.as_deref(),
         Some("HDMI-1"),
@@ -379,5 +382,96 @@ fn a_terminal_keeps_the_folder_of_each_of_its_shells() {
         firefox.folders.is_empty(),
         "only terminals: {:?}",
         firefox.folders
+    );
+}
+
+#[test]
+fn titles_are_kept_only_for_applications_that_reopen_their_windows() {
+    let f = Fixture::new();
+    f.app("firefox.desktop", "Firefox", "firefox %u", None);
+    f.app(
+        "org.gnome.TextEditor.desktop",
+        "Text Editor",
+        "gnome-text-editor",
+        None,
+    );
+    f.process(30, &["firefox"], "/usr/lib/firefox/firefox", ME);
+    f.process(31, &["gnome-text-editor"], "/usr/bin/gnome-text-editor", ME);
+    let snapshot = f.capture(&[
+        window(1, "firefox", "Docs — Mozilla Firefox", Some(30), 0),
+        window(2, "org.gnome.TextEditor", "salaires-2026.ods", Some(31), 0),
+    ]);
+    let titles: Vec<_> = snapshot
+        .apps
+        .iter()
+        .map(|a| (a.desktop_id.as_str(), a.windows[0].title.as_deref()))
+        .collect();
+    assert_eq!(
+        titles,
+        [
+            ("firefox.desktop", Some("Docs — Mozilla Firefox")),
+            ("org.gnome.TextEditor.desktop", None),
+        ],
+        "a browser needs its titles to find its windows again, an editor does not"
+    );
+}
+
+#[test]
+fn private_windows_are_recognised_in_the_main_languages() {
+    let f = Fixture::new();
+    f.app("firefox.desktop", "Firefox", "firefox %u", None);
+    f.process(30, &["firefox"], "/usr/lib/firefox/firefox", ME);
+    let private = [
+        "Mozilla Firefox — Privater Modus",
+        "Navegación privada de Mozilla Firefox",
+        "Navigazione anonima di Mozilla Firefox",
+        "Navegação privada do Mozilla Firefox",
+        "Mozilla Firefox — Privénavigatie",
+        "Mozilla Firefox — Tryb prywatny",
+        "Mozilla Firefox — Приватный просмотр",
+        "Neuer Tab - Google Chrome (Inkognito)",
+        "Nueva pestaña - Google Chrome (Incógnito)",
+    ];
+    let windows: Vec<_> = private
+        .iter()
+        .enumerate()
+        .map(|(n, title)| window(n as u64 + 1, "firefox", title, Some(30), 0))
+        .collect();
+    assert!(
+        f.capture(&windows).apps.is_empty(),
+        "no private window is saved, whatever the language"
+    );
+}
+
+#[test]
+fn tor_browser_and_authenticators_are_never_saved() {
+    let f = Fixture::new();
+    f.app(
+        "org.torproject.torbrowser-launcher.desktop",
+        "Tor Browser",
+        "torbrowser-launcher %u",
+        Some("Tor Browser"),
+    );
+    f.app(
+        "com.belmoussaoui.Authenticator.desktop",
+        "Authenticator",
+        "authenticator",
+        None,
+    );
+    f.process(40, &["firefox.real"], "/opt/tor-browser/firefox.real", ME);
+    f.process(41, &["authenticator"], "/usr/bin/authenticator", ME);
+    let snapshot = f.capture(&[
+        window(1, "Tor Browser", "Tor Browser", Some(40), 0),
+        window(
+            2,
+            "com.belmoussaoui.Authenticator",
+            "Authenticator",
+            Some(41),
+            0,
+        ),
+    ]);
+    assert!(
+        snapshot.apps.is_empty(),
+        "every Tor Browser window is private, and one-time codes are secrets"
     );
 }

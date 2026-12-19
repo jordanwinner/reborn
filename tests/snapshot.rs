@@ -33,7 +33,6 @@ fn sample() -> Snapshot {
             App {
                 desktop_id: "kitty.desktop".into(),
                 name: "kitty".into(),
-                args: vec!["kitty".into(), "--title".into(), "work".into()],
                 cwd: PathBuf::from("/home/ash/projects"),
                 folders: vec![PathBuf::from("/home/ash/projects/reborn")],
                 windows: vec![SavedWindow {
@@ -54,7 +53,6 @@ fn sample() -> Snapshot {
             App {
                 desktop_id: "firefox.desktop".into(),
                 name: "Firefox".into(),
-                args: vec!["firefox".into()],
                 cwd: PathBuf::from("/home/ash"),
                 folders: Vec::new(),
                 windows: vec![SavedWindow {
@@ -107,7 +105,7 @@ fn the_file_is_plain_json_other_tools_can_read() {
     let bytes = sample().to_json().expect("serializable");
     let value: serde_json::Value = serde_json::from_slice(&bytes).expect("standard JSON");
     assert_eq!(
-        value["version"], 1,
+        value["version"], 2,
         "the format version comes first in importance"
     );
     assert_eq!(
@@ -123,16 +121,27 @@ fn the_file_is_plain_json_other_tools_can_read() {
 #[test]
 fn a_snapshot_from_a_newer_reborn_is_refused_clearly() {
     let newer =
-        br#"{"version": 2, "taken_at": 0, "monitors": [], "apps": [], "launch": "anything"}"#;
+        br#"{"version": 3, "taken_at": 0, "monitors": [], "apps": [], "launch": "anything"}"#;
     match Snapshot::from_json(newer) {
-        Err(SnapshotError::UnsupportedVersion(2)) => {}
+        Err(SnapshotError::UnsupportedVersion(3)) => {}
         other => panic!("expected an unsupported version, got {other:?}"),
     }
 }
 
 #[test]
+fn a_snapshot_of_reborn_0_0_1_with_command_lines_is_not_read() {
+    let old = br#"{"version": 1, "taken_at": 0, "monitors": [], "apps": [
+        {"desktop_id": "x.desktop", "name": "x", "args": ["x", "--token=abc"], "cwd": "/", "windows": []}
+    ]}"#;
+    match Snapshot::from_json(old) {
+        Err(SnapshotError::UnsupportedVersion(1)) => {}
+        other => panic!("format 1 held command lines, it is not read any more: {other:?}"),
+    }
+}
+
+#[test]
 fn unknown_fields_are_refused() {
-    let smuggled = br#"{"version": 1, "taken_at": 0, "monitors": [], "apps": [
+    let smuggled = br#"{"version": 2, "taken_at": 0, "monitors": [], "apps": [
         {"desktop_id": "x.desktop", "name": "x", "args": [], "cwd": "/", "windows": [], "exec": "rm -rf ~"}
     ]}"#;
     assert!(
