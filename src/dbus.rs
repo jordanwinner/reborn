@@ -22,7 +22,8 @@ const DESTINATION: u8 = 6;
 const SENDER: u8 = 7;
 const SIGNATURE: u8 = 8;
 
-const MAX_MESSAGE: usize = 128 << 20;
+const MAX_MESSAGE: usize = 1 << 20;
+const MAX_WAITING_CALLS: usize = 16;
 
 /// A value carried by a message.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -130,7 +131,7 @@ impl Bus {
     }
 
     /// Calls `member` and waits for its reply. Calls received meanwhile are kept for
-    /// [`Bus::next_call`].
+    /// [`Bus::next_call`], up to a bound; others are dropped.
     ///
     /// # Errors
     ///
@@ -155,9 +156,13 @@ impl Bus {
             args,
         )?;
         loop {
-            let message = Message::read(&mut inner.stream)?;
+            let Some(message) = Message::read(&mut inner.stream)? else {
+                continue;
+            };
             match message.kind {
-                METHOD_CALL => inner.calls.push_back(message),
+                METHOD_CALL if inner.calls.len() < MAX_WAITING_CALLS => {
+                    inner.calls.push_back(message);
+                }
                 METHOD_RETURN | ERROR if message.reply_serial == Some(serial) => {
                     let values = message.values()?;
                     if message.kind == ERROR {
@@ -191,7 +196,7 @@ impl Bus {
             let message = loop {
                 let message = Message::read(&mut inner.stream);
                 match message {
-                    Ok(message) if message.kind == METHOD_CALL => break Ok(message),
+                    Ok(Some(message)) if message.kind == METHOD_CALL => break Ok(message),
                     Ok(_) => {}
                     Err(e) => break Err(e),
                 }
@@ -346,7 +351,8 @@ struct Message {
 }
 
 impl Message {
-    fn read(stream: &mut impl Read) -> io::Result<Self> {
+    /// The next message, or `None` for one over [`MAX_MESSAGE`], which is read and dropped.
+    fn read(stream: &mut impl Read) -> io::Result<Option<Self>> {
         let mut fixed = [0; 16];
         stream.read_exact(&mut fixed)?;
         let little = match fixed[0] {
@@ -364,10 +370,12 @@ impl Message {
             value as usize
         };
         let (body_length, fields_length) = (number(&fixed[4..8]), number(&fixed[12..16]));
-        if body_length + fields_length > MAX_MESSAGE {
-            return Err(invalid("message too long".into()));
-        }
         let padded = fields_length.next_multiple_of(8);
+        if body_length + fields_length > MAX_MESSAGE {
+            let skipped = u64::try_from(padded + body_length).unwrap_or(u64::MAX);
+            io::copy(&mut stream.by_ref().take(skipped), &mut io::sink())?;
+            return Ok(None);
+        }
         let mut rest = vec![0; padded + body_length];
         stream.read_exact(&mut rest)?;
         let mut header = fixed.to_vec();
@@ -420,7 +428,7 @@ impl Message {
                 _ => return Err(invalid(format!("unexpected header field of type {kind}"))),
             }
         }
-        Ok(message)
+        Ok(Some(message))
     }
 
     fn values(&self) -> io::Result<Vec<Value>> {
