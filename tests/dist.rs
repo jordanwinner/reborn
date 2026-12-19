@@ -134,7 +134,7 @@ fn jobs(workflow: &str) -> Vec<(String, String)> {
 
 #[test]
 fn the_publishing_secrets_reach_only_jobs_of_protected_environments() {
-    for name in ["apt", "copr", "release", "ci", "packages"] {
+    for name in ["apt", "copr", "release", "ci", "packages", "demo"] {
         for (job, body) in jobs(&workflow(name)) {
             if body.contains("secrets.") {
                 assert!(
