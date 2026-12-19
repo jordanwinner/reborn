@@ -2,12 +2,13 @@ use std::path::Path;
 
 use crate::desktop::{DesktopEntry, Index};
 use crate::process;
+use crate::reopening;
 use crate::screen::{self, Monitor, Placement, Window};
 use crate::snapshot::{App, FORMAT_VERSION, SavedWindow, Snapshot};
 use crate::terminal;
 
 const ROOT: u32 = 0;
-const PASSWORD_MANAGERS: [&str; 11] = [
+const NEVER_SAVED: [&str; 16] = [
     "keepass",
     "bitwarden",
     "1password",
@@ -19,19 +20,35 @@ const PASSWORD_MANAGERS: [&str; 11] = [
     "proton-pass",
     "lastpass",
     "secrets",
+    "authenticator",
+    "otpclient",
+    "torbrowser",
+    "tor browser",
+    "torproject",
 ];
-const PRIVATE_WINDOW_TITLES: [&str; 4] = [
+const PRIVATE_WINDOW_TITLES: [&str; 13] = [
     "private browsing",
     "navigation privée",
+    "privater modus",
+    "navegación privada",
+    "navigazione anonima",
+    "navegação privada",
+    "privénavigatie",
+    "tryb prywatny",
+    "приватный просмотр",
     "incognito",
+    "inkognito",
+    "incógnito",
     "inprivate",
 ];
 
 /// A snapshot of the windows of `user`, taken at `taken_at` (seconds since the Unix epoch).
 ///
 /// Only what can be relaunched safely is kept: windows whose process belongs to `user`
-/// (never root) and has an installed desktop entry. Password managers and private
-/// browsing windows are never saved, and secrets are masked in the arguments.
+/// (never root) and has an installed desktop entry. Password managers, authenticators,
+/// Tor Browser and private browsing windows are never saved. Command lines are never
+/// saved, and window titles only for the applications that need them to find their
+/// windows again.
 #[must_use]
 pub fn capture(
     windows: &[Window],
@@ -47,7 +64,7 @@ pub fn capture(
         if is_private(window) {
             continue;
         }
-        let saved = SavedWindow {
+        let mut saved = SavedWindow {
             title: window.title.clone(),
             monitor: screen::locate(window.geometry, monitors).map(|m| m.name.clone()),
             placement: Placement {
@@ -57,6 +74,9 @@ pub fn capture(
             },
         };
         if let Some((_, app)) = apps.iter_mut().find(|(known, _)| *known == pid) {
+            if !reopening::reopens_its_windows(&app.desktop_id) {
+                saved.title = None;
+            }
             app.windows.push(saved);
             continue;
         }
@@ -73,15 +93,17 @@ pub fn capture(
         let Some(entry) = index.find(&names, Some(&running.exe)) else {
             continue;
         };
-        if is_password_manager(entry, &names) {
+        if is_never_saved(entry, &names) {
             continue;
+        }
+        if !reopening::reopens_its_windows(&entry.id) {
+            saved.title = None;
         }
         apps.push((
             pid,
             App {
                 desktop_id: entry.id.clone(),
                 name: entry.name.clone(),
-                args: process::redact(&running.args),
                 cwd: running.cwd,
                 folders: if terminal::folder_option(&entry.id).is_some() {
                     shell_folders(proc_root, pid, user)
@@ -119,14 +141,12 @@ fn is_private(window: &Window) -> bool {
     })
 }
 
-fn is_password_manager(entry: &DesktopEntry, names: &[&str]) -> bool {
+fn is_never_saved(entry: &DesktopEntry, names: &[&str]) -> bool {
     [entry.id.as_str(), entry.name.as_str()]
         .iter()
         .chain(names)
         .any(|name| {
             let name = name.to_lowercase();
-            PASSWORD_MANAGERS
-                .iter()
-                .any(|manager| name.contains(manager))
+            NEVER_SAVED.iter().any(|never| name.contains(never))
         })
 }
