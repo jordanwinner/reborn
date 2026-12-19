@@ -346,3 +346,18 @@ fn a_second_daemon_leaves_the_running_one_alone() {
         "the session of the running daemon is left as it is"
     );
 }
+
+#[test]
+fn a_daemon_lock_that_is_a_link_is_refused() {
+    let home = Home::new();
+    fs::create_dir_all(home.state()).expect("state directory");
+    let target = home.0.join("elsewhere");
+    fs::write(&target, b"").expect("target");
+    std::os::unix::fs::symlink(&target, home.state().join("daemon.lock")).expect("link");
+    let out = home.reborn(&["daemon"]);
+    assert!(
+        !out.status.success() && stderr(&out).contains("daemon.lock"),
+        "the daemon does not take a lock it was pointed to: {}",
+        stderr(&out)
+    );
+}

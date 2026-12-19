@@ -120,6 +120,7 @@ impl KWin {
             .recursive(true)
             .mode(0o700)
             .create(scripts)?;
+        crate::store::ensure_private(scripts, true)?;
         Ok(Self {
             bus,
             address: address.to_owned(),
@@ -147,7 +148,7 @@ impl KWin {
     }
 
     fn load(&self, plugin: &str, path: &Path, text: &str) -> io::Result<()> {
-        fs::write(path, text)?;
+        crate::store::write_atomically(path, text.as_bytes())?;
         let loaded = self.bus.call(
             &self.service,
             "/Scripting",

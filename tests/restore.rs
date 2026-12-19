@@ -663,6 +663,26 @@ fn a_browser_is_started_once_without_a_page_and_its_windows_found_by_title() {
 }
 
 #[test]
+fn a_journal_or_quarantine_that_is_a_link_or_too_big_is_not_read() {
+    let tmp = TempDir::new();
+    let planted = tmp.0.join("planted.json");
+    journal(1000, &["kitty.desktop"])
+        .save(&planted)
+        .expect("saved");
+    let path = tmp.0.join("restore.json");
+    std::os::unix::fs::symlink(&planted, &path).expect("link");
+    assert_eq!(Journal::load(&path), None, "a link is never followed");
+
+    let quarantine = tmp.0.join("quarantine.json");
+    let huge: Vec<String> = (0..10_000).map(|n| format!("app-{n}.desktop")).collect();
+    fs::write(&quarantine, serde_json::to_vec(&huge).expect("JSON")).expect("written");
+    assert!(
+        restore::load_quarantine(&quarantine).is_empty(),
+        "a quarantine list over 64 KiB is not one reborn wrote"
+    );
+}
+
+#[test]
 fn an_absurd_workspace_number_is_not_restored() {
     let tmp = TempDir::new();
     tmp.app("org.gnome.Nautilus.desktop", "nautilus --new-window");
