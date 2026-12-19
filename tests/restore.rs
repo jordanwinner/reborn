@@ -661,3 +661,31 @@ fn a_browser_is_started_once_without_a_page_and_its_windows_found_by_title() {
         vec![(5, placed(rect(900, 0, 800, 600)))]
     );
 }
+
+#[test]
+fn an_absurd_workspace_number_is_not_restored() {
+    let tmp = TempDir::new();
+    tmp.app("org.gnome.Nautilus.desktop", "nautilus --new-window");
+    let mut app = saved_app(
+        "org.gnome.Nautilus.desktop",
+        &tmp.0,
+        &[
+            ("eDP-1", rect(10, 20, 800, 600)),
+            ("eDP-1", rect(10, 20, 800, 600)),
+        ],
+    );
+    app.windows[0].placement.desktop = Some(4_000_000_000);
+    app.windows[1].placement.desktop = Some(restore::MAX_DESKTOPS - 1);
+    let plan = restore::plan(
+        &snapshot(vec![app]),
+        &tmp.index(),
+        &[monitor("eDP-1", rect(0, 0, 1920, 1080))],
+        &[],
+    );
+    let desktops: Vec<_> = plan.launches[0].windows.iter().map(|w| w.desktop).collect();
+    assert_eq!(
+        desktops,
+        [None, Some(restore::MAX_DESKTOPS - 1)],
+        "a damaged or forged snapshot cannot make the compositor create billions of workspaces"
+    );
+}

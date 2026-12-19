@@ -9,6 +9,9 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 const NAME = 'org.reborn.Shell';
 const PATH = '/org/reborn/Shell';
 const SETTLE_MS = 250;
+// The most workspaces Place creates, as in reborn.
+const MAX_DESKTOPS = 36;
+const DENIED = 'org.freedesktop.DBus.Error.AccessDenied';
 const INTERFACE = `<node>
   <interface name="org.reborn.Shell">
     <method name="Windows"><arg type="s" direction="out" name="windows"/></method>
@@ -59,6 +62,27 @@ function describe(window) {
         height: client.height,
         maximized: isMaximized(window),
     };
+}
+
+// Whether `target` is a place reborn could have asked for.
+const isPlacement = target => target !== null && typeof target === 'object' &&
+    ['id', 'x', 'y', 'width', 'height', 'desktop'].every(key => Number.isSafeInteger(target[key])) &&
+    target.width > 0 && target.height > 0 &&
+    target.desktop >= -1 && target.desktop < MAX_DESKTOPS &&
+    typeof target.maximized === 'boolean';
+
+// Whether process `pid` runs in a Flatpak or Snap sandbox, or cannot be looked at. Mutter
+// keeps windows from sandboxed applications; the extension must not give them back.
+function isSandboxed(pid) {
+    if (!GLib.file_test(`/proc/${pid}/root/`, GLib.FileTest.IS_DIR) ||
+        GLib.file_test(`/proc/${pid}/root/.flatpak-info`, GLib.FileTest.EXISTS))
+        return true;
+    try {
+        const [, cgroup] = GLib.file_get_contents(`/proc/${pid}/cgroup`);
+        return new TextDecoder().decode(cgroup).includes('/snap.');
+    } catch {
+        return true;
+    }
 }
 
 function place(window, target) {
@@ -116,11 +140,16 @@ export default class RebornExtension extends Extension {
         this._dbus = null;
     }
 
-    Windows() {
-        return JSON.stringify(normalWindows().map(describe));
+    WindowsAsync(_params, invocation) {
+        this._allowed(invocation, () => invocation.return_value(
+            new GLib.Variant('(s)', [JSON.stringify(normalWindows().map(describe))])));
     }
 
     MonitorsAsync(_params, invocation) {
+        this._allowed(invocation, () => this._monitors(invocation));
+    }
+
+    _monitors(invocation) {
         Gio.DBus.session.call('org.gnome.Mutter.DisplayConfig', '/org/gnome/Mutter/DisplayConfig',
             'org.gnome.Mutter.DisplayConfig', 'GetCurrentState', null, null,
             Gio.DBusCallFlags.NONE, -1, null, (connection, result) => {
@@ -151,19 +180,51 @@ export default class RebornExtension extends Extension {
             });
     }
 
-    Place(placement) {
-        const target = JSON.parse(placement);
-        const window = normalWindows().find(w => Number(w.get_id()) === target.id);
-        if (!window)
-            return false;
-        if (this._unshown.has(window))
-            this._unshown.set(window, target);
-        else
-            place(window, target);
-        return true;
+    PlaceAsync([placement], invocation) {
+        this._allowed(invocation, () => {
+            let target = null;
+            try {
+                target = JSON.parse(placement);
+            } catch {}
+            if (!isPlacement(target)) {
+                invocation.return_dbus_error('org.freedesktop.DBus.Error.InvalidArgs',
+                    'reborn: not a place reborn asks for');
+                return;
+            }
+            const window = normalWindows().find(w => Number(w.get_id()) === target.id);
+            if (window && this._unshown.has(window))
+                this._unshown.set(window, target);
+            else if (window)
+                place(window, target);
+            invocation.return_value(new GLib.Variant('(b)', [Boolean(window)]));
+        });
     }
 
     WatchAsync(_params, invocation) {
+        this._allowed(invocation, () => this._watch(invocation));
+    }
+
+    // Runs `then` if the caller is not a sandboxed application, else refuses the call.
+    _allowed(invocation, then) {
+        Gio.DBus.session.call('org.freedesktop.DBus', '/org/freedesktop/DBus',
+            'org.freedesktop.DBus', 'GetConnectionUnixProcessID',
+            new GLib.Variant('(s)', [invocation.get_sender()]), new GLib.VariantType('(u)'),
+            Gio.DBusCallFlags.NONE, -1, null, (connection, result) => {
+                let pid = 0;
+                try {
+                    [pid] = connection.call_finish(result).deepUnpack();
+                } catch (e) {
+                    logError(e, 'reborn: caller');
+                }
+                if (pid > 0 && !isSandboxed(pid))
+                    then();
+                else
+                    invocation.return_dbus_error(DENIED,
+                        'reborn: sandboxed applications may not read or move windows');
+            });
+    }
+
+    _watch(invocation) {
         const watcher = invocation.get_sender();
         if (!this._watchers.has(watcher)) {
             this._watchers.set(watcher, Gio.bus_watch_name_on_connection(Gio.DBus.session,
