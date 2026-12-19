@@ -45,12 +45,8 @@ impl Drop for FakeProc {
     }
 }
 
-fn strings(v: &[&str]) -> Vec<String> {
-    v.iter().map(|s| (*s).to_string()).collect()
-}
-
 #[test]
-fn reads_command_directory_executable_and_owner() {
+fn reads_directory_executable_and_owner() {
     let proc = FakeProc::new();
     proc.add(
         4242,
@@ -64,7 +60,6 @@ fn reads_command_directory_executable_and_owner() {
         p,
         Process {
             pid: 4242,
-            args: strings(&["kitty", "--title", "work"]),
             cwd: PathBuf::from("/home/ash/projects"),
             exe: PathBuf::from("/usr/bin/kitty"),
             uid: 1000,
@@ -74,109 +69,11 @@ fn reads_command_directory_executable_and_owner() {
 }
 
 #[test]
-fn arguments_with_spaces_are_kept_whole() {
-    let proc = FakeProc::new();
-    proc.add(
-        7,
-        &["code", "/home/ash/My Project"],
-        "/home/ash",
-        "/usr/bin/code",
-        1000,
-    );
-    let p = process::read(proc.root(), 7).expect("readable");
-    assert_eq!(
-        p.args,
-        strings(&["code", "/home/ash/My Project"]),
-        "NUL separates arguments, not spaces"
-    );
-}
-
-#[test]
 fn a_vanished_process_is_an_error() {
     let proc = FakeProc::new();
     assert!(
         process::read(proc.root(), 999).is_err(),
         "a process that exited cannot be read"
-    );
-}
-
-#[test]
-fn secrets_in_flags_are_masked() {
-    let redacted = process::redact(&strings(&[
-        "app",
-        "--password=hunter2",
-        "--api-key",
-        "abc123",
-        "--token=t0k",
-        "--client-secret",
-        "s3cr3t",
-        "--auth=Bearer x",
-    ]));
-    assert_eq!(
-        redacted,
-        strings(&[
-            "app",
-            "--password=***",
-            "--api-key",
-            "***",
-            "--token=***",
-            "--client-secret",
-            "***",
-            "--auth=***",
-        ]),
-        "values of secret-looking flags are replaced"
-    );
-}
-
-#[test]
-fn credentials_in_urls_are_masked() {
-    let redacted = process::redact(&strings(&[
-        "git",
-        "clone",
-        "https://ash:pa55@example.com/repo.git",
-    ]));
-    assert_eq!(
-        redacted,
-        strings(&["git", "clone", "https://ash:***@example.com/repo.git"]),
-        "the password part of a URL is replaced"
-    );
-}
-
-#[test]
-fn environment_style_secrets_are_masked() {
-    let redacted = process::redact(&strings(&["env", "GITHUB_TOKEN=ghp_x", "LANG=fr_FR.UTF-8"]));
-    assert_eq!(
-        redacted,
-        strings(&["env", "GITHUB_TOKEN=***", "LANG=fr_FR.UTF-8"]),
-        "only secret-looking variables are masked"
-    );
-}
-
-#[test]
-fn ordinary_arguments_are_untouched() {
-    let args = strings(&[
-        "firefox",
-        "--new-window",
-        "https://example.com",
-        "--keyboard-layout",
-        "fr",
-        "--port",
-        "8080",
-    ]);
-    assert_eq!(
-        process::redact(&args),
-        args,
-        "nothing secret, nothing changed"
-    );
-}
-
-#[test]
-fn a_secret_flag_followed_by_another_flag_masks_nothing_else() {
-    let redacted = process::redact(&strings(&["app", "--password", "--verbose"]));
-    assert_eq!(
-        redacted,
-        strings(&["app", "--password", "--verbose"]),
-        "a flag is never mistaken for a value"
     );
 }
 
@@ -193,10 +90,6 @@ fn reads_the_current_process_from_the_real_proc() {
         me.cwd,
         std::env::current_dir().expect("current dir"),
         "cwd matches the working directory"
-    );
-    assert!(
-        !me.args.is_empty(),
-        "a running process has at least its program name"
     );
 }
 
