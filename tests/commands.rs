@@ -175,6 +175,29 @@ fn list_shows_the_saved_applications() {
 }
 
 #[test]
+fn list_and_dry_run_escape_control_characters_in_saved_names_and_paths() {
+    let home = Home::new();
+    let cwd = home.0.join("work\x1b[31m");
+    fs::create_dir(&cwd).expect("control-character folder");
+    home.app("probe.desktop", "true");
+    let mut saved = app("probe.desktop", &cwd, 1);
+    saved.name = "probe\x1b[31m".into();
+    home.save(&snapshot(vec![saved]));
+
+    for args in [&["list"][..], &["restore", "--dry-run"][..]] {
+        let out = home.reborn(args);
+        assert!(out.status.success(), "{}", stderr(&out));
+        let text = stdout(&out);
+        assert!(
+            !text.contains('\x1b'),
+            "terminal escape reached output: {text:?}"
+        );
+        assert!(text.contains("work\\x1b[31m"), "{text:?}");
+    }
+    assert!(stdout(&home.reborn(&["list"])).contains("probe\\x1b[31m"));
+}
+
+#[test]
 fn a_broken_snapshot_is_reported() {
     let home = Home::new();
     let store = Store::new(&home.state().join("snapshots"), 5);
