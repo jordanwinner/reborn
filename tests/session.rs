@@ -139,3 +139,28 @@ fn the_first_session_creates_a_private_state_directory() {
         "only the user can see the state of the session"
     );
 }
+
+#[test]
+fn a_marker_that_is_a_link_or_open_to_others_is_not_believed() {
+    let tmp = TempDir::new();
+    let session = Session::new(&tmp.marker());
+    session.begin("boot-a", 100).expect("begin");
+    let planted = tmp.0.join("planted.json");
+    fs::rename(tmp.marker(), &planted).expect("moved away");
+    std::os::unix::fs::symlink(&planted, tmp.marker()).expect("link");
+    assert_eq!(
+        session.begin("boot-b", 200).expect("begin"),
+        Previous::Unknown,
+        "a link is never followed, so it cannot make reborn restore"
+    );
+
+    let session = Session::new(&tmp.0.join("open.json"));
+    session.begin("boot-a", 100).expect("begin");
+    fs::set_permissions(tmp.0.join("open.json"), fs::Permissions::from_mode(0o666))
+        .expect("opened to all");
+    assert_eq!(
+        session.begin("boot-b", 200).expect("begin"),
+        Previous::Unknown,
+        "a marker anyone can rewrite is not believed"
+    );
+}
