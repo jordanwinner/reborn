@@ -77,7 +77,6 @@ fn app(id: &str, cwd: &Path, windows: usize) -> App {
     App {
         desktop_id: id.into(),
         name: id.trim_end_matches(".desktop").into(),
-        args: vec![],
         cwd: cwd.to_path_buf(),
         folders: Vec::new(),
         windows: (0..windows)
