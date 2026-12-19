@@ -141,3 +141,19 @@ fn the_contributing_guide_holds_the_rules_the_ci_enforces() {
         );
     }
 }
+
+#[test]
+fn the_readme_shows_the_demo() {
+    let readme = root_file("README.md");
+    assert!(
+        readme.contains("![reborn bringing a session back after a power cut](docs/demo.gif)"),
+        "the README shows the demo"
+    );
+    let gif = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/demo.gif")).expect("demo");
+    assert!(gif.starts_with(b"GIF89a"), "the demo is a GIF");
+    assert!(
+        gif.len() < 512 * 1024,
+        "the demo stays light: {} bytes",
+        gif.len()
+    );
+}

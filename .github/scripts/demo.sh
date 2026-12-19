@@ -15,9 +15,9 @@ count=0
 
 Xvfb "$DISPLAY" -screen 0 "${width}x${height}x24" -nolisten tcp &
 until xdpyinfo >/dev/null 2>&1; do sleep 0.1; done
-xsetroot -solid '#1f2430'
 openbox &
 sleep 1
+xsetroot -solid '#2e3440'
 
 # Adds the screen as the next frame, shown for $2 hundredths of a second, with caption $1.
 shot() {
@@ -36,9 +36,9 @@ caption() {
 daemon=$!
 xfce4-terminal --disable-server --working-directory="$HOME/projects/reborn" --geometry=78x20+30+40 &
 xfce4-terminal --disable-server --working-directory="$HOME/notes" --geometry=78x20+650+40 &
-mousepad &
-window=$(xdotool search --sync --class mousepad | head -n 1)
-xdotool windowsize "$window" 620 260 windowmove "$window" 330 400
+galculator &
+window=$(xdotool search --sync --class galculator | head -n 1)
+xdotool windowmove "$window" 470 380
 
 for _ in $(seq 100); do
     [ "$("$reborn" list 2>/dev/null | grep -c window)" -ge 2 ] && break
@@ -46,10 +46,10 @@ for _ in $(seq 100); do
 done
 sleep 4
 "$reborn" list
-shot 'Your session: two terminals, each in its folder, and an editor' 300
+shot 'Your session: two terminals, each in its folder, and a calculator' 300
 
 pkill -9 -f xfce4-terminal || true
-pkill -9 -x mousepad || true
+pkill -9 -x galculator || true
 kill -9 "$daemon"
 count=$((count + 1))
 convert -size "${width}x${height}" xc:black -fill white -font DejaVu-Sans -pointsize 48 \

@@ -20,7 +20,7 @@ jobs:
       - run: cargo build --release --locked
       - run: >
           sudo apt-get update && sudo apt-get install -y --no-install-recommends
-          xvfb x11-utils x11-xserver-utils xdotool openbox xfce4-terminal mousepad
+          xvfb x11-utils x11-xserver-utils xdotool openbox xfce4-terminal galculator
           imagemagick fonts-dejavu-core dbus-x11
       - run: dbus-run-session -- sh .github/scripts/demo.sh target/release/reborn demo.gif
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
