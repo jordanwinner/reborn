@@ -314,3 +314,58 @@ fn kwin_is_used_only_when_it_is_on_the_bus() {
     .expect("the fake KWin answers");
     assert_eq!(system.windows().expect("windows read").len(), 2);
 }
+
+/// Calls `member` with `payload` on every early client of the bus but `spared`, again and
+/// again, as a program of the session could, until `stop`.
+fn spoof(
+    daemon: &Daemon,
+    spared: &str,
+    member: &'static str,
+    payload: &'static str,
+) -> Arc<Mutex<bool>> {
+    let stop = Arc::new(Mutex::new(false));
+    let stopped = Arc::clone(&stop);
+    let attacker = Bus::connect(&daemon.address("path")).expect("attacker connected");
+    let spared = spared.to_owned();
+    thread::spawn(move || {
+        while !*stopped.lock().expect("stop") {
+            for n in 1..=12 {
+                let target = format!(":1.{n}");
+                if target != attacker.name() && target != spared {
+                    let _ = attacker.call(
+                        &target,
+                        "/reborn",
+                        "org.reborn.Reborn",
+                        member,
+                        &[Value::Str(payload.into())],
+                    );
+                }
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+    });
+    stop
+}
+
+#[test]
+fn answers_from_anyone_but_kwin_are_ignored() {
+    const FORGED: &str = r#"[{"id": "{deadbeef-0000-0000-0000-000000000000}", "class": "forged",
+        "instance": "forged", "title": "FORGED", "pid": 1, "desktop": 0, "x": 0, "y": 0,
+        "width": 10, "height": 10, "maximized": false}]"#;
+    let fake = FakeKWin::new(vec![vec![], vec![("windows", Some(WINDOWS))]]);
+    let kwin = fake.connect();
+    let stop = spoof(&fake.daemon, &fake.name, "windows", FORGED);
+    thread::sleep(Duration::from_millis(200));
+    let first = kwin.windows();
+    let second = kwin.windows();
+    *stop.lock().expect("stop") = true;
+    assert!(
+        first.is_err(),
+        "KWin never answered the first time, whatever others sent: {first:?}"
+    );
+    let second = second.expect("KWin answered the second time");
+    assert!(
+        second.iter().all(|w| w.class.as_deref() != Some("forged")),
+        "only what KWin sent is believed: {second:?}"
+    );
+}
