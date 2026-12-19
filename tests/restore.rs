@@ -665,9 +665,9 @@ fn a_browser_is_started_once_without_a_page_and_its_windows_found_by_title() {
 #[test]
 fn an_absurd_workspace_number_is_not_restored() {
     let tmp = TempDir::new();
-    tmp.app("kitty.desktop", "kitty");
+    tmp.app("org.gnome.Nautilus.desktop", "nautilus --new-window");
     let mut app = saved_app(
-        "kitty.desktop",
+        "org.gnome.Nautilus.desktop",
         &tmp.0,
         &[
             ("eDP-1", rect(10, 20, 800, 600)),
