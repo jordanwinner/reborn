@@ -27,6 +27,7 @@ type Seen = Arc<Mutex<Vec<(String, Vec<Value>)>>>;
 /// A fake reborn GNOME Shell extension on a real bus.
 struct FakeShell {
     daemon: Daemon,
+    name: String,
     seen: Seen,
 }
 
@@ -34,20 +35,18 @@ impl FakeShell {
     fn new(placed: bool, changes: usize) -> Self {
         let daemon = Daemon::start("path");
         let bus = Bus::connect(&daemon.address("path")).expect("fake shell connected");
-        let owned = bus
-            .call(
-                "org.freedesktop.DBus",
-                "/org/freedesktop/DBus",
-                "org.freedesktop.DBus",
-                "RequestName",
-                &[Value::Str("org.reborn.Shell".into()), Value::UInt32(4)],
-            )
-            .expect("name requested");
-        assert_eq!(owned, [Value::UInt32(1)], "the fake shell owns its name");
+        for name in ["org.gnome.Shell", "org.reborn.Shell"] {
+            assert_eq!(
+                request_name(&bus, name),
+                [Value::UInt32(1)],
+                "the fake shell owns {name}, as the extension runs inside GNOME Shell"
+            );
+        }
+        let name = bus.name().to_owned();
         let seen = Seen::default();
         let recorded = Arc::clone(&seen);
         thread::spawn(move || serve(&bus, placed, changes, &recorded));
-        Self { daemon, seen }
+        Self { daemon, name, seen }
     }
 
     fn connect(&self) -> Gnome {
@@ -230,4 +229,52 @@ fn gnome_is_used_only_when_the_extension_is_on_the_bus() {
     )
     .expect("the second bus has the extension");
     assert_eq!(system.windows().expect("windows read").len(), 2);
+}
+
+fn request_name(bus: &Bus, name: &str) -> Vec<Value> {
+    bus.call(
+        "org.freedesktop.DBus",
+        "/org/freedesktop/DBus",
+        "org.freedesktop.DBus",
+        "RequestName",
+        &[Value::Str(name.into()), Value::UInt32(4)],
+    )
+    .expect("name requested")
+}
+
+#[test]
+fn an_extension_outside_gnome_shell_is_not_believed() {
+    let daemon = Daemon::start("path");
+    let shell = Bus::connect(&daemon.address("path")).expect("GNOME Shell connected");
+    request_name(&shell, "org.gnome.Shell");
+    let impostor = Bus::connect(&daemon.address("path")).expect("impostor connected");
+    request_name(&impostor, "org.reborn.Shell");
+    thread::spawn(move || serve(&impostor, true, 0, &Mutex::default()));
+    assert!(
+        Gnome::connect(&daemon.address("path")).is_err(),
+        "org.reborn.Shell is believed only from the connection of GNOME Shell"
+    );
+}
+
+#[test]
+fn changes_announced_by_anyone_but_gnome_shell_are_ignored() {
+    let fake = FakeShell::new(true, 0);
+    let watch = fake.connect().watch().expect("watching");
+    let stranger = Bus::connect(&fake.daemon.address("path")).expect("stranger connected");
+    let shell = fake.name.clone();
+    let (told, heard) = std::sync::mpsc::channel();
+    thread::spawn(move || told.send(watch.next_change().is_ok()));
+    thread::spawn(move || {
+        for n in 1..=12 {
+            let target = format!(":1.{n}");
+            if target == shell {
+                continue;
+            }
+            let _ = stranger.call(&target, "/reborn", "org.reborn.Reborn", "changed", &[]);
+        }
+    });
+    assert!(
+        heard.recv_timeout(Duration::from_millis(500)).is_err(),
+        "a stranger cannot make reborn save on demand"
+    );
 }
