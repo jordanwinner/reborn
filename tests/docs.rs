@@ -72,3 +72,72 @@ fn the_uninstall_guide_covers_every_package_and_what_stays_at_home() {
         "no link to the uninstall guide"
     );
 }
+
+fn root_file(name: &str) -> String {
+    fs::read_to_string(format!("{}/{name}", env!("CARGO_MANIFEST_DIR"))).expect(name)
+}
+
+#[test]
+fn the_community_files_exist_and_the_readme_links_them() {
+    let readme = root_file("README.md");
+    for name in ["CONTRIBUTING.md", "CODE_OF_CONDUCT.md", "SECURITY.md"] {
+        assert!(!root_file(name).trim().is_empty(), "{name} is written");
+        assert!(
+            readme.contains(&format!("({name})")),
+            "the README links {name}"
+        );
+    }
+}
+
+#[test]
+fn the_readme_tells_how_to_install_on_fedora() {
+    let readme = root_file("README.md");
+    for needed in [
+        "sudo dnf copr enable god-h1c/reborn",
+        "sudo dnf install reborn",
+    ] {
+        assert!(readme.contains(needed), "missing from the README: {needed}");
+    }
+}
+
+#[test]
+fn the_readme_shows_every_command() {
+    let readme = root_file("README.md");
+    for command in ["status", "list", "restore --dry-run", "restore", "forget"] {
+        assert!(
+            readme.contains(&format!("reborn {command}")),
+            "the README shows `reborn {command}`"
+        );
+    }
+}
+
+#[test]
+fn the_security_policy_says_how_to_report_privately() {
+    let policy = root_file("SECURITY.md");
+    for needed in [
+        "https://github.com/pro1gramer-hic/reborn/security/advisories/new",
+        "000C E354 19BB DF49 A038  8277 7A89 DD1A 1788 20E7",
+    ] {
+        assert!(
+            policy.contains(needed),
+            "missing from SECURITY.md: {needed}"
+        );
+    }
+}
+
+#[test]
+fn the_contributing_guide_holds_the_rules_the_ci_enforces() {
+    let guide = root_file("CONTRIBUTING.md");
+    for needed in [
+        "cargo fmt",
+        "cargo clippy --all-targets",
+        "cargo test",
+        "(docs/adapters.md)",
+        "good first issue",
+    ] {
+        assert!(
+            guide.contains(needed),
+            "missing from CONTRIBUTING.md: {needed}"
+        );
+    }
+}
