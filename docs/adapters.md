@@ -1,6 +1,6 @@
 # Adapters
 
-reborn starts every application again through the `Exec` of its installed desktop entry, without the field codes (`%f`, `%U`…) and without the arguments it had when it was saved. A command line can hold a file name, a token or a URL, so reborn keeps it only to show it in `reborn list`, masked, and never runs it.
+reborn starts every application again through the `Exec` of its installed desktop entry, without the field codes (`%f`, `%U`…) and without the arguments it had when it was saved. A command line can hold a file name, a token or a URL, so reborn never saves it.
 
 Most applications need nothing more: reborn starts them once and gives their new windows the saved places, in order. Some applications do better on their own, or need one more piece of information. This guide lists them.
 
