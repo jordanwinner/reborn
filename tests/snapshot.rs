@@ -105,7 +105,7 @@ fn the_file_is_plain_json_other_tools_can_read() {
     let bytes = sample().to_json().expect("serializable");
     let value: serde_json::Value = serde_json::from_slice(&bytes).expect("standard JSON");
     assert_eq!(
-        value["version"], 1,
+        value["version"], 2,
         "the format version comes first in importance"
     );
     assert_eq!(
