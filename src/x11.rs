@@ -277,8 +277,12 @@ impl X11 {
                 .filter(|&d| d != ALL_DESKTOPS),
             maximized: self.is_maximized(id)?,
             geometry: Geometry {
-                x: i32::from(origin.dst_x) - i32::from(size.border_width) - left,
-                y: i32::from(origin.dst_y) - i32::from(size.border_width) - top,
+                x: i32::from(origin.dst_x)
+                    .saturating_sub(i32::from(size.border_width))
+                    .saturating_sub(left),
+                y: i32::from(origin.dst_y)
+                    .saturating_sub(i32::from(size.border_width))
+                    .saturating_sub(top),
                 width: size.width.into(),
                 height: size.height.into(),
             },

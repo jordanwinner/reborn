@@ -13,6 +13,8 @@ use serde_json::Value;
 use crate::backend::{Error, Watch, WindowSystem};
 use crate::screen::{Geometry, Monitor, Placement, Window};
 
+/// Far above any real tree of windows.
+const MAX_REPLY: u32 = 64 << 20;
 const MAGIC: &[u8; 6] = b"i3-ipc";
 const RUN_COMMAND: u32 = 0;
 const SUBSCRIBE: u32 = 2;
@@ -36,7 +38,7 @@ impl Sway {
     pub fn connect(socket: &Path) -> io::Result<Self> {
         Ok(Self {
             socket: socket.to_path_buf(),
-            stream: Mutex::new(UnixStream::connect(socket)?),
+            stream: Mutex::new(crate::process::connect_to_own(socket)?),
         })
     }
 
@@ -168,6 +170,9 @@ fn receive(stream: &mut impl Read) -> io::Result<(u32, Vec<u8>)> {
     }
     let [length, kind] = [&header[6..10], &header[10..14]]
         .map(|bytes| u32::from_ne_bytes(bytes.try_into().unwrap_or_default()));
+    if length > MAX_REPLY {
+        return Err(invalid(format!("sway announced a reply of {length} bytes")));
+    }
     let mut body = vec![0; length as usize];
     stream.read_exact(&mut body)?;
     Ok((kind, body))
@@ -233,7 +238,7 @@ fn view(node: &Value, desktop: Option<u32>) -> Option<Window> {
         desktop,
         geometry: Geometry {
             x: outer.x,
-            y: outer.y - i32::try_from(title.height).ok()?,
+            y: outer.y.saturating_sub(i32::try_from(title.height).ok()?),
             width: content.width,
             height: content.height,
         },

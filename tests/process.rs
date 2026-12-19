@@ -105,3 +105,21 @@ fn the_current_user_owns_the_files_it_creates() {
         "the user running reborn, never the owner of /proc"
     );
 }
+
+#[test]
+fn a_socket_is_used_only_when_its_server_runs_as_the_user() {
+    let proc = FakeProc::new();
+    let path = proc.root().join("compositor.sock");
+    let _listener = std::os::unix::net::UnixListener::bind(&path).expect("listening");
+    let me = process::current_user().expect("readable");
+    assert!(
+        process::connect_to(&path, me).is_ok(),
+        "a server of the user is reached"
+    );
+    let error = process::connect_to(&path, me + 1).expect_err("another user's server");
+    assert_eq!(
+        error.kind(),
+        std::io::ErrorKind::PermissionDenied,
+        "nobody else can pass for the compositor: {error}"
+    );
+}

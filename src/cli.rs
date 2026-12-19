@@ -121,8 +121,8 @@ fn compositors(var: &dyn Fn(&str) -> Option<String>) -> Vec<Compositor> {
     }
     let runtime = var("XDG_RUNTIME_DIR").map(PathBuf::from);
     if let Some(signature) = var("HYPRLAND_INSTANCE_SIGNATURE") {
-        for dir in runtime.iter().cloned().chain([PathBuf::from("/tmp")]) {
-            found.push(Compositor::Hyprland(dir.join("hypr").join(&signature)));
+        if let Some(runtime) = &runtime {
+            found.push(Compositor::Hyprland(runtime.join("hypr").join(&signature)));
         }
     }
     let desktop = |name: &str| {
