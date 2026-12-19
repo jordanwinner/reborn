@@ -255,11 +255,11 @@ fn list(paths: &Paths) -> Result<(), String> {
     for app in &snapshot.apps {
         println!(
             "{} ({}): {}",
-            app.name,
-            app.desktop_id,
+            escape_controls(&app.name),
+            escape_controls(&app.desktop_id),
             count(app.windows.len(), "window")
         );
-        println!("  {}", app.cwd.display());
+        println!("  {}", escape_controls(&app.cwd.display().to_string()));
     }
     Ok(())
 }
@@ -282,17 +282,17 @@ fn dry_run(paths: &Paths) -> Result<(), String> {
     for launch in &plan.launches {
         println!(
             "would start: {}: {} in {}, {}",
-            launch.name,
-            shell_words(&launch.command),
-            launch
-                .cwd
-                .as_deref()
-                .map_or_else(|| "the home directory".into(), |d| d.display().to_string()),
+            escape_controls(&launch.name),
+            escape_controls(&shell_words(&launch.command)),
+            launch.cwd.as_deref().map_or_else(
+                || "the home directory".into(),
+                |d| escape_controls(&d.display().to_string())
+            ),
             count(launch.windows.len(), "window"),
         );
     }
     for skipped in &plan.skipped {
-        println!("skipped: {}", describe(skipped));
+        println!("skipped: {}", escape_controls(&describe(skipped)));
     }
     Ok(())
 }
@@ -483,6 +483,18 @@ fn shell_words(words: &[String]) -> String {
         })
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+fn escape_controls(text: &str) -> String {
+    let mut escaped = String::with_capacity(text.len());
+    for ch in text.chars() {
+        if ch.is_control() {
+            escaped.extend(ch.escape_default());
+        } else {
+            escaped.push(ch);
+        }
+    }
+    escaped
 }
 
 fn count(n: usize, noun: &str) -> String {
