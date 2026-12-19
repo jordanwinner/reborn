@@ -161,3 +161,19 @@ fn a_release_is_never_built_from_the_cache() {
         "what a branch left in the cache must not end up in a release"
     );
 }
+
+#[test]
+fn the_arch_packages_check_what_they_download() {
+    for pkgbuild in ["aur/reborn/PKGBUILD", "aur/reborn-bin/PKGBUILD"] {
+        let text = file(pkgbuild);
+        let sums: Vec<&str> = text
+            .lines()
+            .filter(|line| line.starts_with("sha256sums"))
+            .collect();
+        assert!(!sums.is_empty(), "{pkgbuild} has checksums");
+        assert!(
+            sums.iter().all(|line| !line.contains("SKIP")),
+            "{pkgbuild}: a download that is not checked could be swapped: {sums:?}"
+        );
+    }
+}
