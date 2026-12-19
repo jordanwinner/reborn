@@ -4,6 +4,14 @@ fn file(path: &str) -> String {
     fs::read_to_string(format!("{}/dist/{path}", env!("CARGO_MANIFEST_DIR"))).expect(path)
 }
 
+fn workflow(name: &str) -> String {
+    let path = format!(
+        "{}/.github/workflows/{name}.yml",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    fs::read_to_string(&path).expect(&path)
+}
+
 fn has(text: &str, line: &str) -> bool {
     text.lines().any(|l| l.trim() == line)
 }
@@ -101,4 +109,71 @@ fn the_arch_packages_leave_enabling_the_service_to_the_user() {
         "but they tell how"
     );
     assert!(install.contains("reborn banner"));
+}
+
+/// The jobs of a workflow, by name, each with its lines.
+fn jobs(workflow: &str) -> Vec<(String, String)> {
+    let mut jobs: Vec<(String, String)> = Vec::new();
+    let mut inside = false;
+    for line in workflow.lines() {
+        if !line.starts_with(' ') {
+            inside = line == "jobs:";
+        } else if inside
+            && line.starts_with("  ")
+            && !line.starts_with("   ")
+            && line.ends_with(':')
+        {
+            jobs.push((line.trim().trim_end_matches(':').to_owned(), String::new()));
+        } else if let Some((_, body)) = jobs.last_mut().filter(|_| inside) {
+            body.push_str(line);
+            body.push('\n');
+        }
+    }
+    jobs
+}
+
+#[test]
+fn the_publishing_secrets_reach_only_jobs_of_protected_environments() {
+    for name in ["apt", "copr", "release", "ci", "packages"] {
+        for (job, body) in jobs(&workflow(name)) {
+            if body.contains("secrets.") {
+                assert!(
+                    has(&body, "environment: release") || body.contains("name: github-pages"),
+                    "{name}.yml: the job {job} reads a secret outside an environment open to tags only"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_release_is_never_built_from_the_cache() {
+    let packages = workflow("packages");
+    let cache = packages
+        .lines()
+        .position(|line| line.contains("Swatinem/rust-cache"))
+        .expect("the cache, for the CI");
+    assert!(
+        packages
+            .lines()
+            .nth(cache - 1)
+            .is_some_and(|line| line.contains("if: github.ref_type != 'tag'")),
+        "what a branch left in the cache must not end up in a release"
+    );
+}
+
+#[test]
+fn the_arch_packages_check_what_they_download() {
+    for pkgbuild in ["aur/reborn/PKGBUILD", "aur/reborn-bin/PKGBUILD"] {
+        let text = file(pkgbuild);
+        let sums: Vec<&str> = text
+            .lines()
+            .filter(|line| line.starts_with("sha256sums"))
+            .collect();
+        assert!(!sums.is_empty(), "{pkgbuild} has checksums");
+        assert!(
+            sums.iter().all(|line| !line.contains("SKIP")),
+            "{pkgbuild}: a download that is not checked could be swapped: {sums:?}"
+        );
+    }
 }
