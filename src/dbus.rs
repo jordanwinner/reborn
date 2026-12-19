@@ -130,6 +130,27 @@ impl Bus {
         &self.name
     }
 
+    /// The unique name of the client that owns `name` on the bus, such as `:1.7`.
+    ///
+    /// # Errors
+    ///
+    /// Fails if nobody owns `name` or the connection breaks.
+    pub fn owner(&self, name: &str) -> io::Result<String> {
+        match self
+            .call(
+                "org.freedesktop.DBus",
+                "/org/freedesktop/DBus",
+                "org.freedesktop.DBus",
+                "GetNameOwner",
+                &[Value::Str(name.into())],
+            )?
+            .as_slice()
+        {
+            [Value::Str(owner)] => Ok(owner.clone()),
+            other => Err(invalid(format!("GetNameOwner answered {other:?}"))),
+        }
+    }
+
     /// Calls `member` and waits for its reply. Calls received meanwhile are kept for
     /// [`Bus::next_call`], up to a bound; others are dropped.
     ///
