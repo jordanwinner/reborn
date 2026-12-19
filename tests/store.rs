@@ -251,3 +251,16 @@ fn clearing_removes_only_snapshots_and_counts_them() {
     assert_eq!(store.latest().expect("readable"), None, "nothing left");
     assert!(tmp.path().join("notes.txt").exists(), "other files stay");
 }
+
+#[test]
+fn a_snapshot_too_big_to_be_one_is_refused() {
+    let tmp = TempDir::new();
+    let store = Store::new(tmp.path(), 3);
+    let path = store.save(b"mine").expect("save");
+    fs::write(&path, vec![b' '; 17 << 20]).expect("swollen");
+    chmod(&path, 0o600);
+    assert!(
+        refused(store.latest()),
+        "a snapshot is far below 16 MiB; reading more would only fill the memory"
+    );
+}
