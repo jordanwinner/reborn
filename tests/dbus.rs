@@ -170,3 +170,57 @@ fn owns_a_well_known_name_with_unsigned_integers() {
         [Value::Bool(true)]
     );
 }
+
+/// Calls `member` on `target` from a client of its own, in the background: the call is never
+/// answered, so the thread ends only when the bus goes away.
+fn call_in_background(daemon: &Daemon, target: &str, member: &'static str, text: String) {
+    let caller = Bus::connect(&daemon.address("path")).expect("caller connected");
+    let target = target.to_owned();
+    thread::spawn(move || {
+        let _ = caller.call(
+            &target,
+            "/",
+            "org.example.Spam",
+            member,
+            &[Value::Str(text)],
+        );
+    });
+}
+
+#[test]
+fn calls_received_while_we_wait_are_kept_up_to_a_bound() {
+    let daemon = Daemon::start("path");
+    let bus = Bus::connect(&daemon.address("path")).expect("connected");
+    for _ in 0..40 {
+        call_in_background(&daemon, bus.name(), "Spam", "x".repeat(1000));
+    }
+    thread::sleep(Duration::from_millis(500));
+    let (service, path, interface) = DBUS;
+    bus.call(service, path, interface, "GetId", &[])
+        .expect("our own call is answered");
+    let mut kept = 0;
+    while bus.next_call(Some(Duration::from_millis(200))).is_ok() {
+        kept += 1;
+    }
+    assert!(
+        (1..=16).contains(&kept),
+        "others cannot make us hold their calls without bound: {kept} kept"
+    );
+}
+
+#[test]
+fn a_message_too_long_is_dropped_and_the_connection_lives_on() {
+    let daemon = Daemon::start("path");
+    let bus = Bus::connect(&daemon.address("path")).expect("connected");
+    call_in_background(&daemon, bus.name(), "Huge", "x".repeat(2 << 20));
+    thread::sleep(Duration::from_millis(500));
+    let (service, path, interface) = DBUS;
+    assert!(
+        bus.call(service, path, interface, "GetId", &[]).is_ok(),
+        "a message over the limit does not break the connection"
+    );
+    assert!(
+        bus.next_call(Some(Duration::from_millis(200))).is_err(),
+        "nor is it kept"
+    );
+}
