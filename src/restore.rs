@@ -44,6 +44,10 @@ pub struct Plan {
     pub skipped: Vec<Skipped>,
 }
 
+/// Workspaces reborn asks for at most: a window saved on a later one, which only a damaged
+/// or forged snapshot can hold, keeps the workspace the compositor gives it.
+pub const MAX_DESKTOPS: u32 = 36;
+
 /// Plans the restore of `snapshot` on today's `monitors`.
 ///
 /// Applications are started only through the `Exec` of their installed desktop entry,
@@ -81,6 +85,10 @@ pub fn plan(
                     w.monitor.as_deref().and_then(|name| snapshot.monitor(name)),
                     monitors,
                 ),
+                desktop: w
+                    .placement
+                    .desktop
+                    .filter(|&desktop| desktop < MAX_DESKTOPS),
                 ..w.placement
             })
             .collect();
