@@ -369,3 +369,16 @@ fn answers_from_anyone_but_kwin_are_ignored() {
         "only what KWin sent is believed: {second:?}"
     );
 }
+
+#[test]
+fn a_scripts_folder_others_can_write_to_is_refused() {
+    use std::os::unix::fs::PermissionsExt;
+    let fake = FakeKWin::new(vec![]);
+    std::fs::create_dir_all(fake.scripts()).expect("made by someone else first");
+    std::fs::set_permissions(fake.scripts(), std::fs::Permissions::from_mode(0o777))
+        .expect("open to all");
+    assert!(
+        KWin::connect(&fake.daemon.address("path"), &fake.name, &fake.scripts()).is_err(),
+        "others could swap a script between its writing and KWin reading it"
+    );
+}
