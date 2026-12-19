@@ -8,7 +8,7 @@ Bring your Linux session back after any crash, power cut or forced shutdown: you
 
 <sub>Recorded by the CI on a virtual screen: `.github/workflows/demo.yml`.</sub>
 
-**Status: early development.** Version 0.0.1 can be installed to try it; expect rough edges until 0.1.0.
+**Status: early but usable.** Version 0.1.0 is the first one meant for daily use. Please [report](https://github.com/pro1gramer-hic/reborn/issues) what does not come back right.
 
 ## Install
 

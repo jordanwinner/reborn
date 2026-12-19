@@ -1,3 +1,16 @@
+reborn (0.1.0-1) unstable; urgency=medium
+
+  * Terminals come back in the folder of each shell, and editors and browsers
+    that reopen their own windows are started once and found by title.
+  * Packages for Debian and Ubuntu (signed APT repository), Fedora (COPR) and
+    Arch Linux, with a user service and an autostart entry.
+  * Security audit: no command line is saved any more (snapshot format 2),
+    titles only where needed, more private windows left out; state files,
+    D-Bus peers, compositor sockets and the GNOME extension are checked;
+    reborn refuses to run as root.
+
+ -- pro1gramer-hic <229914866+pro1gramer-hic@users.noreply.github.com>  Sat, 19 Dec 2026 01:55:51 +0000
+
 reborn (0.0.1-1) unstable; urgency=medium
 
   * First package: the reborn binary, its user service, its autostart entry
