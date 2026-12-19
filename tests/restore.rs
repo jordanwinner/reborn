@@ -73,7 +73,6 @@ fn saved_app(id: &str, cwd: &Path, windows: &[(&str, Geometry)]) -> App {
     App {
         desktop_id: id.into(),
         name: id.into(),
-        args: vec!["--saved".into(), "/home/ash/secret.txt".into()],
         cwd: cwd.to_path_buf(),
         folders: Vec::new(),
         windows: windows
