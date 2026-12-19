@@ -4,6 +4,10 @@ Bring your Linux session back after any crash, power cut or forced shutdown: you
 
 > 🇫🇷 Retrouvez votre session Linux telle que vous l'aviez laissée, après n'importe quel crash, coupure de courant ou arrêt forcé.
 
+![reborn bringing a session back after a power cut](docs/demo.gif)
+
+<sub>Recorded by the CI on a virtual screen: `.github/workflows/demo.yml`.</sub>
+
 **Status: early but usable.** Version 0.1.0 is the first one meant for daily use. Please [report](https://github.com/pro1gramer-hic/reborn/issues) what does not come back right.
 
 ## Install
