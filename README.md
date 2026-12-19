@@ -30,6 +30,8 @@ The key that signs the repository has the fingerprint `000C E354 19BB DF49 A038 
 
 reborn then starts with every graphical session. On GNOME, log out and back in once, then run `gnome-extensions enable reborn@pro1gramer-hic.github.io`.
 
+To remove it, see [Uninstall](docs/uninstall.md).
+
 
 ## Why
 

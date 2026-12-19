@@ -47,3 +47,28 @@ fn the_readme_tells_how_to_install_from_the_apt_repository() {
         assert!(readme.contains(needed), "missing from the README: {needed}");
     }
 }
+
+#[test]
+fn the_uninstall_guide_covers_every_package_and_what_stays_at_home() {
+    let guide = fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/uninstall.md"))
+        .expect("the uninstall guide");
+    for needed in [
+        "sudo apt purge reborn",
+        "sudo dnf remove reborn",
+        "sudo pacman -Rns reborn",
+        "systemctl --user disable --now reborn.service",
+        "gnome-extensions disable reborn@pro1gramer-hic.github.io",
+        "rm -rf ~/.local/state/reborn",
+    ] {
+        assert!(
+            guide.contains(needed),
+            "missing from the uninstall guide: {needed}"
+        );
+    }
+    let readme =
+        fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/README.md")).expect("the README");
+    assert!(
+        readme.contains("(docs/uninstall.md)"),
+        "no link to the uninstall guide"
+    );
+}
