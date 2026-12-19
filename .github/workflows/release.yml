@@ -31,6 +31,8 @@ jobs:
   publish:
     needs: packages
     runs-on: ubuntu-24.04
+    # The signing key lives in this environment, open to version tags only.
+    environment: release
     permissions:
       contents: write
     steps:
