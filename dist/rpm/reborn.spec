@@ -1,5 +1,5 @@
 Name:           reborn
-Version:        0.0.1
+Version:        0.1.0
 Release:        1%{?dist}
 Summary:        Brings your Linux session back after any crash, power cut or forced shutdown
 License:        GPL-3.0-or-later
@@ -64,5 +64,10 @@ fi
 %{_datadir}/gnome-shell/extensions/%{extension}/
 
 %changelog
+* Sat Dec 19 2026 pro1gramer-hic <229914866+pro1gramer-hic@users.noreply.github.com> - 0.1.0-1
+- Terminals in their folders, editors and browsers found by title
+- Packages for Debian, Ubuntu, Fedora and Arch Linux
+- Security audit: no command line saved, peers and state files checked, never as root
+
 * Thu Dec 17 2026 pro1gramer-hic <229914866+pro1gramer-hic@users.noreply.github.com> - 0.0.1-1
 - First package
