@@ -327,3 +327,44 @@ fn sway_is_chosen_when_its_socket_is_known() {
         backend::connect(&[Compositor::Sway(fake.socket.clone())], None).expect("sway found");
     assert_eq!(system.windows().expect("tree read").len(), 3);
 }
+
+#[test]
+fn a_reply_announcing_gigabytes_is_refused_at_once() {
+    let fake = FakeSway::new(&[], 0);
+    std::fs::remove_file(&fake.socket).expect("the fake gives way");
+    let listener = UnixListener::bind(&fake.socket).expect("a broken sway listens");
+    thread::spawn(move || {
+        let (mut stream, _) = listener.accept().expect("reborn connects");
+        let _ = read_message(&mut stream);
+        let mut header = b"i3-ipc".to_vec();
+        header.extend(0xFFFF_FFF0_u32.to_ne_bytes());
+        header.extend(GET_TREE.to_ne_bytes());
+        stream.write_all(&header).expect("header sent");
+        thread::sleep(std::time::Duration::from_secs(30));
+    });
+    let sway = connect(&fake);
+    let (told, heard) = std::sync::mpsc::channel();
+    thread::spawn(move || told.send(sway.windows().is_err()));
+    assert_eq!(
+        heard.recv_timeout(std::time::Duration::from_secs(2)),
+        Ok(true),
+        "reborn neither reserves 4 GiB nor waits for them"
+    );
+}
+
+#[test]
+fn a_window_at_the_edge_of_the_numbers_does_not_overflow() {
+    let tree = r#"{"id": 1, "type": "root", "nodes": [{"id": 2, "type": "workspace", "name": "1",
+        "num": 1, "nodes": [{"id": 3, "type": "con", "pid": 42, "app_id": "foot", "name": "x",
+        "rect": {"x": 0, "y": -2147483648, "width": 10, "height": 10},
+        "window_rect": {"x": 0, "y": 0, "width": 10, "height": 10},
+        "deco_rect": {"x": 0, "y": 0, "width": 10, "height": 100},
+        "nodes": [], "floating_nodes": []}], "floating_nodes": []}], "floating_nodes": []}"#;
+    let fake = FakeSway::new(&[tree], 0);
+    let windows = connect(&fake).windows().expect("tree read");
+    assert_eq!(
+        find(&windows, 3).geometry.y,
+        i32::MIN,
+        "the title bar above stops at the smallest position"
+    );
+}
