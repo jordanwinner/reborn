@@ -14,6 +14,8 @@ permissions:
 jobs:
   publish:
     runs-on: ubuntu-24.04
+    # The COPR token lives in this environment, open to version tags only.
+    environment: release
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -27,11 +29,11 @@ jobs:
             dnf install -y -q rpm-build systemd-rpm-macros
             rpmbuild -bs --define "_sourcedir /src/rpmsrc" --define "_srcrpmdir /out" dist/rpm/reborn.spec
           '
+      - run: pip install --quiet copr-cli==2.9
       - name: Build it on COPR and wait for every Fedora
         env:
           COPR_CONFIG: ${{ secrets.COPR_CONFIG }}
         run: |
-          pip install --quiet copr-cli==2.9
           config="$RUNNER_TEMP/copr"
           printf '%s\n' "$COPR_CONFIG" > "$config"
           copr-cli --config "$config" build god-h1c/reborn out/reborn-*.src.rpm
