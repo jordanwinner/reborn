@@ -475,8 +475,8 @@ fn shell_words(words: &[String]) -> String {
     words
         .iter()
         .map(|w| {
-            if w.is_empty() || w.contains(char::is_whitespace) {
-                format!("'{w}'")
+            if w.is_empty() || w.contains(char::is_whitespace) || w.contains('\'') {
+                format!("'{}'", w.replace('\'', "'\\''"))
             } else {
                 w.clone()
             }
@@ -510,4 +510,19 @@ fn now() -> u64 {
 
 fn text(e: impl Display) -> String {
     e.to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::shell_words;
+
+    #[test]
+    fn dry_run_shell_words_escape_apostrophes() {
+        let command = vec![
+            "reborn".to_owned(),
+            "it's here".to_owned(),
+            "it's".to_owned(),
+        ];
+        assert_eq!(shell_words(&command), "reborn 'it'\\''s here' 'it'\\''s'");
+    }
 }
