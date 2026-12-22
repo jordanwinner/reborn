@@ -1,3 +1,13 @@
+reborn (0.1.1-1) unstable; urgency=medium
+
+  * The GNOME Shell extension loads on GNOME 51.
+  * Restored applications run at normal priority, no longer slowed down for
+    the whole session.
+  * The dry-run preview quotes apostrophes, so that its commands can be
+    copied. Thanks to vashisht-k.
+
+ -- pro1gramer-hic <229914866+pro1gramer-hic@users.noreply.github.com>  Tue, 22 Dec 2026 12:37:43 +0100
+
 reborn (0.1.0-1) unstable; urgency=medium
 
   * Terminals come back in the folder of each shell, and editors and browsers
