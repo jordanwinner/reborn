@@ -15,7 +15,6 @@ use crate::terminal;
 
 /// A machine going down this soon after a restore started is blamed on the restore.
 const GRACE_SECONDS: u64 = 120;
-const LOW_PRIORITY: i32 = 10;
 
 /// An application to start again and the places of its windows.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -298,18 +297,5 @@ pub fn launch(launch: &Launch) -> io::Result<()> {
     }
     let mut child = command.spawn()?;
     std::thread::spawn(move || child.wait());
-    Ok(())
-}
-
-/// Lowers the priority of the calling thread, and so of every application it starts, so that
-/// a restore never slows down the start of the session.
-///
-/// # Errors
-///
-/// Fails if the kernel refuses, which it does not for lowering one's own priority.
-pub fn lower_priority() -> io::Result<()> {
-    if rustix::process::getpriority_process(None)? < LOW_PRIORITY {
-        rustix::process::setpriority_process(None, LOW_PRIORITY)?;
-    }
     Ok(())
 }
