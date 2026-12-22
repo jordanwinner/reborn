@@ -1,0 +1,46 @@
+name: Tell how reborn works on your distribution
+description: A report of a try, good or bad. No code needed
+labels: [tested]
+body:
+  - type: input
+    id: distribution
+    attributes:
+      label: Distribution
+      placeholder: Fedora 44, Ubuntu 24.04, Arch Linux…
+    validations:
+      required: true
+  - type: input
+    id: desktop
+    attributes:
+      label: Desktop
+      description: The output of `echo $XDG_CURRENT_DESKTOP $XDG_SESSION_TYPE`.
+      placeholder: GNOME wayland
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of reborn
+      description: The output of `reborn --version`.
+    validations:
+      required: true
+  - type: dropdown
+    id: package
+    attributes:
+      label: How it was installed
+      options:
+        - APT repository
+        - COPR
+        - A .deb or .rpm file of the release
+        - PKGBUILD
+        - The archive of the release
+        - Built from source
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What came back, and what did not
+      description: Open a few applications, wait 10 seconds, hold the power button of a virtual machine or a computer without unsaved work, and log in again.
+    validations:
+      required: true

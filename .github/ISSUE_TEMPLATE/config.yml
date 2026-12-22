@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: A security flaw
+    url: https://github.com/pro1gramer-hic/reborn/security/advisories/new
+    about: Report it privately, never in a public issue.

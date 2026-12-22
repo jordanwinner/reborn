@@ -1,0 +1,39 @@
+name: Something came back badly
+description: An application, a window or a folder that reborn did not restore as it was
+labels: [bug]
+body:
+  - type: input
+    id: distribution
+    attributes:
+      label: Distribution
+      placeholder: Fedora 44, Ubuntu 24.04, Arch Linux…
+    validations:
+      required: true
+  - type: input
+    id: desktop
+    attributes:
+      label: Desktop
+      description: The output of `echo $XDG_CURRENT_DESKTOP $XDG_SESSION_TYPE`.
+      placeholder: GNOME wayland
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of reborn
+      description: The output of `reborn --version`.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What was open before, and what came back
+      description: The applications, how many windows, on which screen and workspace.
+    validations:
+      required: true
+  - type: textarea
+    id: status
+    attributes:
+      label: The output of `reborn status` and `reborn restore --dry-run`
+      description: These commands print the names of your folders. Remove anything private before you paste them.
+      render: text
