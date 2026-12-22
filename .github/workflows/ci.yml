@@ -263,6 +263,16 @@ jobs:
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: .github/scripts/gnome-session.sh
 
+  hyprland:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo modprobe vgem && ls -l /dev/dri
+      # Privileged, to give the render node of vgem the rights of its main node.
+      - run: docker run --rm --privileged -v "$PWD:/src" -w /src archlinux:latest .github/scripts/hyprland-session.sh
+
   kwin:
     runs-on: ubuntu-24.04
     steps:
