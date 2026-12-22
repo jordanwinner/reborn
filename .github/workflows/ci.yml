@@ -263,6 +263,18 @@ jobs:
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: .github/scripts/gnome-session.sh
 
+  gnome-latest:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Let bwrap make a sandbox, as Flatpak does on a desktop
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # Privileged, so that bwrap can make a sandbox in the container. GNOME Shell needs the
+      # logind of the machine, on its system bus.
+      - run: docker run --rm --privileged -v /run/dbus/system_bus_socket:/run/dbus/system_bus_socket -v "$PWD:/src" -w /src archlinux:latest .github/scripts/gnome-arch-session.sh
+
   hyprland:
     runs-on: ubuntu-24.04
     steps:
