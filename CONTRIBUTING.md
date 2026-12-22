@@ -18,7 +18,7 @@ cargo build
 cargo test
 ```
 
-`cargo test` runs everything that needs no screen. The tests that open real windows run in the CI, each in its own session: X11 under Xvfb, sway, a wlroots compositor, GNOME Shell and KWin. On your machine, run the ones of your desktop with `--include-ignored` inside a session of it, for example `cargo test --test sway_live -- --include-ignored`.
+`cargo test` runs everything that needs no screen. The tests that open real windows run in the CI, each in its own session: X11 under Xvfb, sway, Hyprland, a wlroots compositor, GNOME Shell and KWin. On your machine, run the ones of your desktop with `--include-ignored` inside a session of it, for example `cargo test --test sway_live -- --include-ignored`.
 
 ## How a change is made
 
