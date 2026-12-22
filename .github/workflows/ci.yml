@@ -263,6 +263,15 @@ jobs:
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: .github/scripts/gnome-session.sh
 
+  gnome-latest:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Privileged, so that bwrap can make a sandbox in the container.
+      - run: docker run --rm --privileged -v "$PWD:/src" -w /src archlinux:latest .github/scripts/gnome-arch-session.sh
+
   kwin:
     runs-on: ubuntu-24.04
     steps:
