@@ -123,6 +123,7 @@ Cada cambio pasa primero por las pruebas, y la CI rechaza los avisos, el código
 Gracias a todas las personas que hacen reborn mejor:
 
 - [@vashisht-k](https://github.com/vashisht-k): la primera contribución externa, los comandos correctamente entrecomillados en la vista previa ([#83](https://github.com/pro1gramer-hic/reborn/pull/83))
+- [@yxvsef](https://github.com/yxvsef): la traducción al español del README ([#102](https://github.com/pro1gramer-hic/reborn/pull/102))
 
 ## Licencia
 
