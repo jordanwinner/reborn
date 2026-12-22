@@ -3,8 +3,6 @@
 # regular user.
 set -eu
 pacman -Syu --noconfirm --needed git rust gnome-shell foot ttf-dejavu dbus bubblewrap > /dev/null
-mkdir -p /run/dbus
-dbus-daemon --system --fork
 useradd --create-home tester
 chown -R tester .
 su tester --shell /bin/bash --command .github/scripts/gnome-session.sh
