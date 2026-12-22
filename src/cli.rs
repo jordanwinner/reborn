@@ -317,7 +317,6 @@ fn end(paths: &Paths) -> Result<(), String> {
 }
 
 fn restore_now(paths: &Paths) -> Result<(), String> {
-    restore::lower_priority().map_err(text)?;
     restore_session(paths, &*paths.window_system()?, now())
 }
 
@@ -352,7 +351,6 @@ fn daemon(paths: &Paths) -> Result<(), String> {
         eprintln!("reborn: the daemon is already running for this user");
         return Ok(());
     };
-    restore::lower_priority().map_err(text)?;
     let started_at = now();
     let session = Session::new(&paths.marker);
     let previous = session

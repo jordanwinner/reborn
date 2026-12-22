@@ -138,6 +138,29 @@ fn kill(pid: Option<u32>) {
     }
 }
 
+/// The nice value of a process, `self` for this one.
+fn nice(pid: &str) -> i32 {
+    fs::read_to_string(format!("/proc/{pid}/stat"))
+        .expect("the process runs")
+        .rsplit_once(") ")
+        .expect("name")
+        .1
+        .split(' ')
+        .nth(16)
+        .expect("nice field")
+        .parse()
+        .expect("number")
+}
+
+fn assert_normal_priority(pid: Option<u32>) {
+    let pid = pid.expect("the window has a process");
+    assert_eq!(
+        nice(&pid.to_string()),
+        nice("self"),
+        "a restored application runs at the priority of the session"
+    );
+}
+
 #[test]
 #[ignore = "needs an X server with an EWMH window manager and xterm"]
 fn x11_a_session_cut_off_comes_back_where_it_was() {
@@ -190,6 +213,7 @@ fn x11_a_session_cut_off_comes_back_where_it_was() {
         Duration::from_secs(30),
         || terminal(&x).filter(|w| (w.geometry.x, w.geometry.y) == SPOT),
     );
+    assert_normal_priority(back.pid);
     kill(back.pid);
     assert_eq!(back.geometry, moved_to.geometry, "same place, same size");
 }
@@ -247,6 +271,7 @@ fn a_session_cut_off_comes_back_on_its_workspace(system: &dyn WindowSystem) {
         Duration::from_secs(30),
         || foot(system).filter(|w| w.desktop == Some(2)),
     );
+    assert_normal_priority(back.pid);
     kill(back.pid);
 }
 
