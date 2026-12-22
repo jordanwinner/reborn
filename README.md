@@ -119,6 +119,12 @@ cargo clippy --all-targets
 
 Every change goes through tests first, and the CI rejects warnings, dead code and unused dependencies.
 
+## Contributors
+
+Thank you to everyone who makes reborn better:
+
+- [@vashisht-k](https://github.com/vashisht-k): the first outside contribution, commands quoted right in the preview ([#83](https://github.com/pro1gramer-hic/reborn/pull/83))
+
 ## License
 
 [GPL-3.0-or-later](LICENSE)

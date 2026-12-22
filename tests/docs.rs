@@ -157,3 +157,33 @@ fn the_readme_shows_the_demo() {
         gif.len()
     );
 }
+
+#[test]
+fn the_issue_forms_ask_what_a_fix_needs_and_warn_about_privacy() {
+    for form in ["restore", "adapter", "distribution"] {
+        let form = root_file(&format!(".github/ISSUE_TEMPLATE/{form}.yml"));
+        for asked in ["name:", "description:", "Distribution", "reborn --version"] {
+            assert!(form.contains(asked), "{asked} is missing:\n{form}");
+        }
+    }
+    let restore = root_file(".github/ISSUE_TEMPLATE/restore.yml");
+    assert!(restore.contains("reborn status"), "the state of reborn");
+    assert!(
+        restore.contains("Remove anything private"),
+        "folder names are private"
+    );
+    let config = root_file(".github/ISSUE_TEMPLATE/config.yml");
+    assert!(
+        config.contains("https://github.com/pro1gramer-hic/reborn/security/advisories/new"),
+        "a security flaw is reported privately"
+    );
+}
+
+#[test]
+fn the_readme_names_the_contributors() {
+    let readme = root_file("README.md");
+    let (_, contributors) = readme
+        .split_once("## Contributors")
+        .expect("a section for the contributors");
+    assert!(contributors.contains("https://github.com/vashisht-k"));
+}

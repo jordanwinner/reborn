@@ -1,0 +1,47 @@
+name: Teach reborn an application
+description: A terminal that does not come back in its folder, or an editor or browser that reopens its own windows
+labels: [adapter]
+body:
+  - type: input
+    id: application
+    attributes:
+      label: Application and its version
+    validations:
+      required: true
+  - type: input
+    id: entry
+    attributes:
+      label: Its desktop entry
+      description: The name of its file in `/usr/share/applications`, or of its Flatpak or Snap.
+      placeholder: org.example.Terminal.desktop
+    validations:
+      required: true
+  - type: textarea
+    id: behaviour
+    attributes:
+      label: What it does
+      description: For a terminal, the option that opens it in a folder. For another application, what it reopens by itself after a `kill -9`.
+    validations:
+      required: true
+  - type: input
+    id: distribution
+    attributes:
+      label: Distribution
+      placeholder: Fedora 44, Ubuntu 24.04, Arch Linux…
+    validations:
+      required: true
+  - type: input
+    id: desktop
+    attributes:
+      label: Desktop
+      description: The output of `echo $XDG_CURRENT_DESKTOP $XDG_SESSION_TYPE`.
+      placeholder: GNOME wayland
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of reborn
+      description: The output of `reborn --version`.
+    validations:
+      required: true
