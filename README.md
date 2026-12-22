@@ -2,7 +2,7 @@
 
 Bring your Linux session back after any crash, power cut or forced shutdown: your apps, windows, screens and workspaces, the way you left them.
 
-> 🇫🇷 Retrouvez votre session Linux telle que vous l'aviez laissée, après n'importe quel crash, coupure de courant ou arrêt forcé.
+> 🇫🇷 Retrouvez votre session Linux telle que vous l'aviez laissée, après n'importe quel crash, coupure de courant ou arrêt forcé. [Lire en français](docs/README.fr.md)
 > [Leer en español](docs/README.es.md)
 
 ![reborn bringing a session back after a power cut](docs/demo.gif)
