@@ -67,27 +67,24 @@ fn swaymsg(command: &str) {
 #[ignore = "needs a running sway and foot"]
 fn places_a_real_window() {
     let sway = sway();
+    // Floating from the start, as a restored window is: a window that has just been made
+    // floating takes its own size again, whatever was asked meanwhile.
+    swaymsg("for_window [app_id=\"reborn.live.place\"] floating enable");
     let _terminal = Terminal::open("reborn.live.place");
     let is_it = |w: &Window| w.class.as_deref() == Some("reborn.live.place");
     let opened = wait_for(&sway, "the terminal", is_it);
     assert!(opened.pid.is_some(), "sway knows the process");
 
-    let mut target = Placement {
+    let target = Placement {
         geometry: Geometry {
             x: 120,
             y: 80,
             width: 500,
             height: 300,
         },
-        desktop: Some(4),
+        desktop: Some(5),
         maximized: false,
     };
-    sway.place(opened.id, &target)
-        .expect("moved to workspace 5");
-    wait_for(&sway, "workspace 5", |w| is_it(w) && w.desktop == Some(4));
-
-    swaymsg(&format!("[con_id={}] floating enable", opened.id));
-    target.desktop = Some(5);
     sway.place(opened.id, &target).expect("placed");
     let placed = wait_for(&sway, "the place and size", |w| {
         is_it(w) && w.desktop == Some(5) && w.geometry == target.geometry
@@ -96,6 +93,23 @@ fn places_a_real_window() {
         placed.geometry, target.geometry,
         "what is read is what was asked"
     );
+}
+
+#[test]
+#[ignore = "needs a running sway and foot"]
+fn a_real_tiled_window_goes_to_its_workspace() {
+    let sway = sway();
+    let _terminal = Terminal::open("reborn.live.tiled");
+    let is_it = |w: &Window| w.class.as_deref() == Some("reborn.live.tiled");
+    let opened = wait_for(&sway, "the terminal", is_it);
+    let target = Placement {
+        geometry: opened.geometry,
+        desktop: Some(4),
+        maximized: false,
+    };
+    sway.place(opened.id, &target)
+        .expect("moved to workspace 5");
+    wait_for(&sway, "workspace 5", |w| is_it(w) && w.desktop == Some(4));
 }
 
 #[test]
