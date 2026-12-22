@@ -125,6 +125,7 @@ Every change goes through tests first, and the CI rejects warnings, dead code an
 Thank you to everyone who makes reborn better:
 
 - [@vashisht-k](https://github.com/vashisht-k): the first outside contribution, commands quoted right in the preview ([#83](https://github.com/pro1gramer-hic/reborn/pull/83))
+- [@yxvsef](https://github.com/yxvsef): the Spanish translation of the README ([#102](https://github.com/pro1gramer-hic/reborn/pull/102))
 
 ## License
 
