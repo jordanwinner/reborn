@@ -6,15 +6,15 @@ Recupera tu sesión de Linux tras cualquier fallo, corte de luz o apagado forzad
 
 ![reborn recuperando una sesión después de un corte de luz](demo.gif)
 
-<sub>Grabado en CI por la propia prueba de extremo a extremo: una sesión guionizada se mata con `kill -9` y después la restaura el siguiente inicio de sesión. Nada está escenificado.</sub>
+<sub>Grabado en CI por la propia prueba de extremo a extremo: una sesión automatizada se termina con `kill -9` y después la restaura el siguiente inicio de sesión. Nada está escenificado.</sub>
 
-**Estado: temprano pero usable.** La versión 0.1.0 es la primera pensada para el uso diario. [Informa](https://github.com/pro1gramer-hic/reborn/issues) de lo que no vuelva bien, por favor.
+**Estado: aún en fase temprana, pero usable.** La versión 0.1.0 es la primera pensada para el uso diario. [Cuéntanos](https://github.com/pro1gramer-hic/reborn/issues) qué no vuelve como debería, por favor.
 
 ## Instalar
 
 ### Debian, Ubuntu y derivados
 
-amd64 y arm64, cualquier versión que siga teniendo soporte:
+amd64 y arm64, cualquier versión que siga recibiendo soporte:
 
 ```sh
 sudo apt-get install -y wget gpg
@@ -54,7 +54,7 @@ yay -S reborn-bin   # o paru -S reborn-bin
 
 ### Desde el código fuente
 
-Rust 1.85 o más reciente. `cargo install` pone el binario en `~/.cargo/bin`, que tiene que estar en tu `PATH`:
+Rust 1.85 o más reciente. `cargo install` instala el binario en `~/.cargo/bin`, que tiene que estar en tu `PATH`:
 
 ```sh
 cargo install --git https://github.com/pro1gramer-hic/reborn --locked reborn
@@ -66,7 +66,7 @@ Después, una sola vez:
 reborn install
 ```
 
-`reborn install` registra el servicio de systemd por usuario, la entrada de inicio automático y, en GNOME, la extensión de Shell. Cierra sesión y vuelve a iniciarla una vez para que tu escritorio los recoja. Para eliminar todo, consulta [uninstall.md](uninstall.md).
+`reborn install` registra el servicio de systemd por usuario, la entrada de inicio automático y, en GNOME, la extensión de Shell. Cierra sesión y vuelve a iniciarla una vez para que tu escritorio los cargue. Para eliminar todo, consulta [uninstall.md](uninstall.md).
 
 ## Uso
 
@@ -82,35 +82,35 @@ reborn restore             # restaurar ahora la última instantánea
 reborn forget              # borrar las instantáneas, el registro de restauración y la cuarentena
 ```
 
-Si el equipo se apaga otra vez mientras se está restaurando una aplicación, esa aplicación se pone en cuarentena y no se relanzará en el siguiente inicio de sesión. `reborn forget` limpia la cuarentena.
+Si el equipo vuelve a caer mientras se está restaurando una aplicación, esa aplicación se pone en cuarentena y no se relanzará en el siguiente inicio de sesión. `reborn forget` limpia la cuarentena.
 
 ## Escritorios
 
 | Escritorio | Aplicaciones | Ventanas colocadas |
 |---|---|---|
-| X11: Xfce, MATE, Cinnamon, i3, Openbox… | ✓ | pantalla, lugar, tamaño, espacio de trabajo, maximizada |
-| sway | ✓ | espacio de trabajo; lugar y tamaño de las ventanas flotantes |
-| Hyprland | ✓ | espacio de trabajo; lugar y tamaño de las ventanas flotantes |
-| KDE Plasma (KWin, Wayland) | ✓ | pantalla, lugar, tamaño, escritorio virtual, maximizada |
-| GNOME (Wayland), con la extensión de reborn | ✓ | pantalla, lugar, tamaño, espacio de trabajo, maximizada |
-| otros compositores wlroots (Wayfire, river, labwc…) | ✓ | solo maximizada: su protocolo no permite más |
+| X11: Xfce, MATE, Cinnamon, i3, Openbox… | ✓ | pantalla, posición, tamaño, espacio de trabajo, maximizada |
+| sway | ✓ | espacio de trabajo; posición y tamaño de las ventanas flotantes |
+| Hyprland | ✓ | espacio de trabajo; posición y tamaño de las ventanas flotantes |
+| KDE Plasma (KWin, Wayland) | ✓ | pantalla, posición, tamaño, escritorio virtual, maximizada |
+| GNOME (Wayland), con la extensión de reborn | ✓ | pantalla, posición, tamaño, espacio de trabajo, maximizada |
+| otros compositores wlroots (Wayfire, river, labwc…) | ✓ | solo maximizadas: su protocolo no permite más |
 
 ## Por qué
 
 Windows reinicia las aplicaciones registradas después de una actualización o de cerrar sesión, pero solo las que aceptan participar, y no realmente donde estaban. macOS reabre las ventanas que tenías al cerrar sesión, pero nada sobrevive a un fallo. En Linux no hay un equivalente: tras un corte de luz, reabres todo a mano e intentas recordar dónde estaba todo. reborn lo hace por ti:
 
-- funciona con todas las aplicaciones, sin que la aplicación tenga que aceptar participar
+- funciona con todas las aplicaciones, sin que cada aplicación tenga que optar por ello
 - sobrevive a un corte de luz: la sesión se guarda de forma continua y se escribe de forma atómica
 - vuelve a poner cada ventana en la pantalla y el espacio de trabajo correctos, y dentro del área visible si falta una pantalla
-- transparente: ve y elige qué se restaurará antes de que ocurra
+- transparente: puedes ver y elegir qué se restaurará antes de que ocurra
 - privado por defecto: los gestores de contraseñas, los autenticadores, Tor Browser, la navegación privada y los procesos de root nunca se guardan
 
 ## Principios
 
-- un binario pequeño en Rust, sin entorno de ejecución, guiado por eventos (0 % de CPU en reposo)
+- un binario pequeño en Rust, sin runtime, orientado a eventos (0 % de CPU en reposo)
 - nunca se ejecuta como root, nunca toca la red, relanza las aplicaciones solo a través de sus archivos `.desktop` instalados
 - degradación honesta: si un escritorio no permite colocar ventanas, reborn aun así relanza las aplicaciones y lo dice
-- paquetes nativos (`.deb`, `.rpm`, AUR), se instala una vez y te olvidas
+- paquetes nativos (`.deb`, `.rpm`, AUR): se instalan una vez y te olvidas
 
 ## Hoja de ruta
 
@@ -122,7 +122,7 @@ Windows reinicia las aplicaciones registradas después de una actualización o d
 | M3: empaquetado nativo (.deb, .rpm, AUR) y extensión de GNOME | ✅ hecho |
 | M4: adaptador para KDE Plasma (KWin) | 🔨 en curso |
 | M5: más adaptadores de escritorio: consulta la [guía de adaptadores](adapters.md) | ⏳ previsto |
-| M6: documentación, traducciones y una versión 1.0 | 🔨 en curso |
+| M6: documentación, traducciones y la versión 1.0 | 🔨 en curso |
 
 ## Contribuir
 
@@ -133,11 +133,11 @@ cargo test
 cargo clippy --all-targets -- -D warnings
 ```
 
-Cada cambio lleva pruebas: las de comportamiento en `tests/`, las de componentes junto al código.
+Cada cambio incluye pruebas: las de comportamiento en `tests/`, las de componentes junto al código.
 
 ## Colaboradores
 
-Gracias a [@vashisht-k](https://github.com/vashisht-k) por la primera contribución externa: los comandos se entrecomillan correctamente en la vista previa ([#83](https://github.com/pro1gramer-hic/reborn/pull/83)).
+Gracias a [@vashisht-k](https://github.com/vashisht-k) por la primera contribución externa: los comandos aparecen correctamente entrecomillados en la vista previa ([#83](https://github.com/pro1gramer-hic/reborn/pull/83)).
 
 ## Licencia
 
