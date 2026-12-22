@@ -74,6 +74,13 @@ fn set_cardinal(conn: &impl Connection, id: Window, name: &str, value: u32) {
         .expect("cardinal property");
 }
 
+fn set_window_type(conn: &impl Connection, id: Window, kind: &str) {
+    let name = atom(conn, "_NET_WM_WINDOW_TYPE");
+    let kind = atom(conn, kind);
+    conn.change_property32(PropMode::REPLACE, id, name, AtomEnum::ATOM, &[kind])
+        .expect("_NET_WM_WINDOW_TYPE");
+}
+
 #[test]
 #[ignore = "needs an X server: run with `xvfb-run -a cargo test -- --ignored`"]
 fn lists_the_windows_announced_by_the_window_manager() {
@@ -120,6 +127,14 @@ fn lists_the_windows_announced_by_the_window_manager() {
     set_text(&conn, sticky, "WM_NAME", "STRING", b"legacy title");
     set_cardinal(&conn, sticky, "_NET_WM_DESKTOP", 0xFFFF_FFFF);
 
+    let panel = window(&conn, root, 0, 0, 1920, 28);
+    set_window_type(&conn, panel, "_NET_WM_WINDOW_TYPE_DOCK");
+
+    let desktop = window(&conn, root, 0, 0, 1920, 1080);
+    set_window_type(&conn, desktop, "_NET_WM_WINDOW_TYPE_DESKTOP");
+
+    set_window_type(&conn, editor, "_NET_WM_WINDOW_TYPE_NORMAL");
+
     let vanished = conn.generate_id().expect("an id never created");
     let client_list = atom(&conn, "_NET_CLIENT_LIST");
     conn.change_property32(
@@ -127,7 +142,7 @@ fn lists_the_windows_announced_by_the_window_manager() {
         root,
         client_list,
         AtomEnum::WINDOW,
-        &[editor, vanished, sticky],
+        &[panel, editor, desktop, vanished, sticky],
     )
     .expect("_NET_CLIENT_LIST");
     conn.sync().expect("server caught up");
@@ -140,7 +155,7 @@ fn lists_the_windows_announced_by_the_window_manager() {
     assert_eq!(
         windows.len(),
         2,
-        "a window that no longer exists is skipped"
+        "dock, desktop and vanished windows are skipped"
     );
     let first = &windows[0];
     assert_eq!(first.id, u64::from(editor), "the client list order is kept");
