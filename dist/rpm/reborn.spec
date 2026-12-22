@@ -1,5 +1,5 @@
 Name:           reborn
-Version:        0.1.0
+Version:        0.1.1
 Release:        1%{?dist}
 Summary:        Brings your Linux session back after any crash, power cut or forced shutdown
 License:        GPL-3.0-or-later
@@ -64,6 +64,11 @@ fi
 %{_datadir}/gnome-shell/extensions/%{extension}/
 
 %changelog
+* Tue Dec 22 2026 pro1gramer-hic <229914866+pro1gramer-hic@users.noreply.github.com> - 0.1.1-1
+- GNOME Shell extension on GNOME 51
+- Restored applications run at normal priority
+- Apostrophes quoted in the dry-run preview, by vashisht-k
+
 * Sat Dec 19 2026 pro1gramer-hic <229914866+pro1gramer-hic@users.noreply.github.com> - 0.1.0-1
 - Terminals in their folders, editors and browsers found by title
 - Packages for Debian, Ubuntu, Fedora and Arch Linux
