@@ -20,6 +20,9 @@ x11rb::atom_manager! {
         _NET_WM_STATE,
         _NET_WM_STATE_MAXIMIZED_VERT,
         _NET_WM_STATE_MAXIMIZED_HORZ,
+        _NET_WM_WINDOW_TYPE,
+        _NET_WM_WINDOW_TYPE_DOCK,
+        _NET_WM_WINDOW_TYPE_DESKTOP,
         _NET_MOVERESIZE_WINDOW,
         _NET_FRAME_EXTENTS,
         UTF8_STRING,
@@ -101,7 +104,8 @@ impl X11 {
         })
     }
 
-    /// The managed windows, in the order of `_NET_CLIENT_LIST`.
+    /// The managed windows, in the order of `_NET_CLIENT_LIST`, leaving out docks, panels
+    /// and desktop windows.
     ///
     /// Windows that disappear while being read are skipped.
     ///
@@ -113,7 +117,12 @@ impl X11 {
         let ids = self.client_ids()?;
         let mut windows = Vec::with_capacity(ids.len());
         for id in ids {
-            match self.window(id) {
+            let read = match self.is_dock_or_desktop(id) {
+                Ok(true) => continue,
+                Ok(false) => self.window(id),
+                Err(e) => Err(e),
+            };
+            match read {
                 Ok(window) => windows.push(window),
                 Err(Error::Reply(ReplyError::X11Error(e)))
                     if matches!(e.error_kind, ErrorKind::Window | ErrorKind::Drawable) => {}
@@ -312,6 +321,13 @@ impl X11 {
             AtomEnum::WINDOW.into(),
         )?;
         Ok(list.value32().map(Iterator::collect).unwrap_or_default())
+    }
+
+    fn is_dock_or_desktop(&self, id: XWindow) -> Result<bool, Error> {
+        let kinds = self.property(id, self.atoms._NET_WM_WINDOW_TYPE, AtomEnum::ATOM.into())?;
+        let atoms: Vec<Atom> = kinds.value32().map(Iterator::collect).unwrap_or_default();
+        Ok(atoms.contains(&self.atoms._NET_WM_WINDOW_TYPE_DOCK)
+            || atoms.contains(&self.atoms._NET_WM_WINDOW_TYPE_DESKTOP))
     }
 
     fn is_maximized(&self, id: XWindow) -> Result<bool, Error> {
