@@ -11,7 +11,7 @@ makedepends=('cargo')
 backup=('etc/xdg/autostart/reborn.desktop')
 install=reborn.install
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
-sha256sums=('d19cbfa39526b4ecf2cf1755ede345c9c33f71df704e73a9745eb4639850101f')
+sha256sums=('40038e1fc1dcdaf13925e2884ca5e6eb964a46bba13b4b73591769e62b52255d')
 
 prepare() {
     cd "$pkgname-$pkgver"
