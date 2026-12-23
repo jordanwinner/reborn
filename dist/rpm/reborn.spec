@@ -1,5 +1,5 @@
 Name:           reborn
-Version:        0.1.1
+Version:        0.1.2
 Release:        1%{?dist}
 Summary:        Brings your Linux session back after any crash, power cut or forced shutdown
 License:        GPL-3.0-or-later
@@ -64,6 +64,18 @@ fi
 %{_datadir}/gnome-shell/extensions/%{extension}/
 
 %changelog
+* Wed Dec 23 2026 pro1gramer-hic <229914866+pro1gramer-hic@users.noreply.github.com> - 0.1.2-1
+- A desktop entry that cannot be read no longer stops every save: it is
+  skipped. Thanks to jordanwinner.
+- reborn update offers the newer version that APT or DNF know, and reborn
+  update --on asks by itself when the machine starts.
+- MATE Terminal and QTerminal come back in the folders of their shells.
+  Thanks to foundhack and jordanwinner.
+- On X11, panels and the desktop are no longer saved as applications. Thanks
+  to foundhack.
+- Control characters in saved names and folders are shown as text. Thanks to
+  vashisht-k.
+
 * Tue Dec 22 2026 pro1gramer-hic <229914866+pro1gramer-hic@users.noreply.github.com> - 0.1.1-1
 - GNOME Shell extension on GNOME 51
 - Restored applications run at normal priority

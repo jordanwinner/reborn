@@ -1,6 +1,6 @@
 # Maintainer: pro1gramer-hic <229914866+pro1gramer-hic@users.noreply.github.com>
 pkgname=reborn
-pkgver=0.1.1
+pkgver=0.1.2
 pkgrel=1
 pkgdesc='Bring your Linux session back after any crash, power cut or forced shutdown'
 arch=('x86_64' 'aarch64')
