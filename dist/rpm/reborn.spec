@@ -39,6 +39,9 @@ install -Dm755 target/release/reborn %{buildroot}%{_bindir}/reborn
 install -Dm644 dist/systemd/reborn.service %{buildroot}%{_userunitdir}/reborn.service
 install -Dm644 dist/autostart/reborn.desktop %{buildroot}%{_sysconfdir}/xdg/autostart/reborn.desktop
 install -Dm644 -t %{buildroot}%{_datadir}/gnome-shell/extensions/%{extension} extension/%{extension}/*
+install -Dm644 dist/completions/reborn.bash %{buildroot}%{_datadir}/bash-completion/completions/reborn
+install -Dm644 dist/completions/_reborn %{buildroot}%{_datadir}/zsh/site-functions/_reborn
+install -Dm644 dist/completions/reborn.fish %{buildroot}%{_datadir}/fish/vendor_completions.d/reborn.fish
 
 %post
 if command -v systemctl >/dev/null 2>&1; then
@@ -62,6 +65,9 @@ fi
 %{_userunitdir}/reborn.service
 %config(noreplace) %{_sysconfdir}/xdg/autostart/reborn.desktop
 %{_datadir}/gnome-shell/extensions/%{extension}/
+%{_datadir}/bash-completion/completions/reborn
+%{_datadir}/zsh/site-functions/_reborn
+%{_datadir}/fish/vendor_completions.d/reborn.fish
 
 %changelog
 * Wed Dec 23 2026 pro1gramer-hic <229914866+pro1gramer-hic@users.noreply.github.com> - 0.1.2-1
