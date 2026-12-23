@@ -5,6 +5,9 @@ set -eu
 deb=$(realpath "$1")
 ext=/usr/share/gnome-shell/extensions/reborn@pro1gramer-hic.github.io
 wants=/etc/systemd/user/graphical-session.target.wants/reborn.service
+completions="/usr/share/bash-completion/completions/reborn
+    /usr/share/zsh/vendor-completions/_reborn
+    /usr/share/fish/vendor_completions.d/reborn.fish"
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
@@ -19,12 +22,13 @@ check_installed() {
     test -f "$ext/extension.js"
     test -f "$ext/metadata.json"
     test -f /usr/share/doc/reborn/copyright
+    for path in $completions; do test -f "$path"; done
 }
 
 check_removed() {
     apt-get purge -y -q reborn
     for path in /usr/bin/reborn /usr/lib/systemd/user/reborn.service \
-        /etc/xdg/autostart/reborn.desktop "$ext" "$wants"; do
+        /etc/xdg/autostart/reborn.desktop "$ext" "$wants" $completions; do
         if [ -e "$path" ] || [ -L "$path" ]; then
             echo "left behind: $path"
             exit 1
