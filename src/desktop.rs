@@ -42,7 +42,8 @@ impl Index {
     ///
     /// # Errors
     ///
-    /// Fails if an existing directory or entry cannot be read. Missing directories are skipped.
+    /// Fails if an existing directory cannot be read. Missing directories are skipped, and so
+    /// is an entry that cannot be read: one bad file must not cost the whole session.
     pub fn load(dirs: &[PathBuf]) -> io::Result<Self> {
         let mut seen = HashSet::new();
         let mut entries = Vec::new();
@@ -54,7 +55,7 @@ impl Index {
                 if !seen.insert(id.clone()) {
                     continue;
                 }
-                if let Some(entry) = parse(id, path)? {
+                if let Ok(Some(entry)) = parse(id, path) {
                     entries.push(entry);
                 }
             }
