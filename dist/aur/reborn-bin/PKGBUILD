@@ -24,6 +24,9 @@ package() {
     install -Dm644 reborn.desktop "$pkgdir/etc/xdg/autostart/reborn.desktop"
     install -Dm644 -t "$pkgdir/usr/share/gnome-shell/extensions/reborn@pro1gramer-hic.github.io" \
         extension/reborn@pro1gramer-hic.github.io/*
+    install -Dm644 completions/reborn.bash "$pkgdir/usr/share/bash-completion/completions/reborn"
+    install -Dm644 completions/_reborn "$pkgdir/usr/share/zsh/site-functions/_reborn"
+    install -Dm644 completions/reborn.fish "$pkgdir/usr/share/fish/vendor_completions.d/reborn.fish"
     install -Dm644 -t "$pkgdir/usr/share/doc/$pkgname" README.md adapters.md
     install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }
