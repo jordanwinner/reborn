@@ -63,7 +63,10 @@ reborn list                # les applications du dernier instantané
 reborn restore --dry-run   # ce qu'une restauration lancerait, et où elle placerait chaque fenêtre
 reborn restore             # restaurer maintenant le dernier instantané
 reborn forget              # effacer les instantanés, le journal de restauration et la quarantaine
+reborn update              # mettre reborn à jour s'il existe une version plus récente, après vous l'avoir demandé
 ```
+
+Pour que la question soit posée d'elle-même, dans le premier terminal ouvert après chaque démarrage de la machine, lancez une fois `reborn update --on` (bash et zsh). `reborn update --off` l'arrête. reborn ne touche toujours pas au réseau : il lit ce qu'APT ou DNF sait déjà, et ce sont eux qui installent la mise à jour, avec `sudo`, seulement si vous dites oui.
 
 Si la machine s'arrête de nouveau pendant la restauration d'une application, cette application est mise en quarantaine. Elle n'est plus restaurée, jusqu'à `reborn forget`.
 

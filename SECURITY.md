@@ -29,7 +29,8 @@ These are the promises a report can show broken:
   - a socket is used only when its server runs as the user;
   - on the session bus, only KWin itself or GNOME Shell itself is believed.
 - **Its GNOME extension keeps sandboxed applications out.** Flatpak and Snap applications cannot read or move windows through it.
-- **It never touches the network.**
+- **It never touches the network.** `reborn update` reads what APT or DNF already knows.
+- **It never updates itself without a yes.** The package manager that installed reborn does it, through `sudo`, and checks the signature.
 
 ## Releases
 

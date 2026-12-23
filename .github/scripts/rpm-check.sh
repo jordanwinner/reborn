@@ -43,4 +43,29 @@ dnf install -y --setopt=install_weak_deps=False systemd
 check_installed
 test -L "$wants" || { echo "the service is not enabled for every user"; exit 1; }
 check_removed
+
+echo "--- update from an older version"
+dnf install -y sudo createrepo_c cpio util-linux-script >/dev/null
+useradd --create-home tester
+echo "tester ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/tester
+mkdir /repo
+cp "$rpm" /repo/
+createrepo_c -q /repo
+cat > /etc/yum.repos.d/reborn.repo <<REPO
+[reborn]
+name=reborn
+baseurl=file:///repo
+gpgcheck=0
+REPO
+dnf install -y "https://github.com/pro1gramer-hic/reborn/releases/download/v0.1.0/reborn-0.1.0-1.$(uname -m).rpm" >/dev/null
+dnf makecache
+current=$(rpm -qp --qf '%{VERSION}-%{RELEASE}' "$rpm")
+# 0.1.0 has no update command: the one of the package under test does it.
+new=$(mktemp -d)
+chmod 755 "$new"
+(cd "$new" && rpm2cpio "$rpm" | cpio -idm --quiet)
+su tester -c "$new/usr/bin/reborn update" | grep -F "reborn $current is available, you have 0.1.0-1"
+echo y | su tester -c "script -qec '$new/usr/bin/reborn update' /dev/null"
+test "$(rpm -q --qf '%{VERSION}-%{RELEASE}' reborn)" = "$current" || { echo "not updated"; exit 1; }
+su tester -c "reborn update" | grep -F "no newer version"
 echo "--- ok"
