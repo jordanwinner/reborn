@@ -2,11 +2,12 @@
 
 /// Terminals by desktop entry, with the option that opens them in a folder. Each takes
 /// the folder in the same argument, after an `=`.
-pub const TERMINALS: [(&str, &str); 10] = [
+pub const TERMINALS: [(&str, &str); 11] = [
     ("Alacritty", "--working-directory"),
     ("com.mitchellh.ghostty", "--working-directory"),
     ("foot", "--working-directory"),
     ("kitty", "--directory"),
+    ("mate-terminal", "--working-directory"),
     ("org.codeberg.dnkl.foot", "--working-directory"),
     ("org.gnome.Console", "--working-directory"),
     ("org.gnome.Ptyxis", "--working-directory"),
