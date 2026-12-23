@@ -1,0 +1,38 @@
+#compdef reborn
+
+local curcontext=$curcontext state line
+typeset -A opt_args
+local -a commands=(
+    'daemon:watch the session, and restore it first if the last one was cut off'
+    'status:show the session, the last snapshot and the quarantine'
+    'list:list the applications of the last snapshot'
+    'restore:restore the last snapshot now, or only show what would happen'
+    'forget:erase the snapshots, the restore journal and the quarantine'
+    'end:mark the session as ended properly, at logout or shutdown'
+    'update:update reborn if there is a newer version, after asking'
+    'banner:show the REBORN banner'
+)
+
+_arguments -C \
+    '(- *)'{-h,--help}'[show the help]' \
+    '(- *)'{-V,--version}'[show the version]' \
+    '(-)1: :->command' \
+    '(-)*:: :->argument' && return
+
+case $state in
+    command)
+        _describe -t commands 'reborn command' commands
+        ;;
+    argument)
+        if [[ $words[1] == restore ]]; then
+            _arguments '--dry-run[only show what would happen]'
+        elif [[ $words[1] == update ]]; then
+            _arguments \
+                '(--on --off)--once[what the first terminal runs]' \
+                '(--once --off)--on[ask in the first terminal after each start of the machine]' \
+                '(--once --on)--off[no longer ask in the first terminal]'
+        else
+            _message 'no more arguments'
+        fi
+        ;;
+esac
