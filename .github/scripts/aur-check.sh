@@ -6,6 +6,9 @@
 set -eu
 pkg=$1
 ext=/usr/share/gnome-shell/extensions/reborn@pro1gramer-hic.github.io
+completions="/usr/share/bash-completion/completions/reborn
+    /usr/share/zsh/site-functions/_reborn
+    /usr/share/fish/vendor_completions.d/reborn.fish"
 
 pacman -Syu --noconfirm --needed base-devel namcap rust >/dev/null
 useradd -m builder
@@ -27,13 +30,13 @@ echo "$out" | grep -q "systemctl --user enable reborn.service" || { echo "no wor
 reborn --version
 for path in /usr/bin/reborn /usr/lib/systemd/user/reborn.service \
     /etc/xdg/autostart/reborn.desktop "$ext/extension.js" "$ext/metadata.json" \
-    /usr/share/licenses/"$pkg"/LICENSE; do
+    /usr/share/licenses/"$pkg"/LICENSE $completions; do
     [ -f "$path" ] || { echo "missing: $path"; pacman -Ql "$pkg"; exit 1; }
 done
 
 pacman -R --noconfirm "$pkg"
 for path in /usr/bin/reborn /usr/lib/systemd/user/reborn.service \
-    /etc/xdg/autostart/reborn.desktop "$ext" /usr/share/licenses/"$pkg"; do
+    /etc/xdg/autostart/reborn.desktop "$ext" /usr/share/licenses/"$pkg" $completions; do
     if [ -e "$path" ]; then echo "left behind: $path"; exit 1; fi
 done
 echo "--- ok"
