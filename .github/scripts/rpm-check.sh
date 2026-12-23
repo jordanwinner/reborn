@@ -5,6 +5,9 @@ set -eu
 rpm=$(realpath "$1")
 ext=/usr/share/gnome-shell/extensions/reborn@pro1gramer-hic.github.io
 wants=/etc/systemd/user/graphical-session.target.wants/reborn.service
+completions="/usr/share/bash-completion/completions/reborn
+    /usr/share/zsh/site-functions/_reborn
+    /usr/share/fish/vendor_completions.d/reborn.fish"
 
 check_installed() {
     out=$(dnf install -y "$rpm" 2>&1) || { echo "$out"; exit 1; }
@@ -13,7 +16,7 @@ check_installed() {
     reborn --version
     rpm -q --requires reborn
     for path in /usr/lib/systemd/user/reborn.service /etc/xdg/autostart/reborn.desktop \
-        "$ext/extension.js" "$ext/metadata.json" /usr/share/licenses/reborn/LICENSE; do
+        "$ext/extension.js" "$ext/metadata.json" /usr/share/licenses/reborn/LICENSE $completions; do
         if [ ! -f "$path" ]; then
             echo "missing: $path; the package holds:"
             rpm -ql reborn
@@ -25,7 +28,7 @@ check_installed() {
 check_removed() {
     dnf remove -y reborn
     for path in /usr/bin/reborn /usr/lib/systemd/user/reborn.service \
-        /etc/xdg/autostart/reborn.desktop "$ext" "$wants" /usr/share/licenses/reborn; do
+        /etc/xdg/autostart/reborn.desktop "$ext" "$wants" /usr/share/licenses/reborn $completions; do
         if [ -e "$path" ] || [ -L "$path" ]; then
             echo "left behind: $path"
             exit 1
