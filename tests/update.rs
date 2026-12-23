@@ -87,6 +87,7 @@ impl Home {
     fn in_terminal(&self, args: &str, answer: &str) -> String {
         let mut script = self
             .command("script")
+            .env("SHELL", "/bin/sh")
             .args([
                 "-qec",
                 &format!("{} {args}", env!("CARGO_BIN_EXE_reborn")),
