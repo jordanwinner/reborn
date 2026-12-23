@@ -539,6 +539,41 @@ fn mate_terminal_comes_back_in_its_folder() {
     );
 }
 
+#[test]
+fn qterminal_comes_back_once_per_window_each_in_its_folder() {
+    let tmp = TempDir::new();
+    tmp.app("qterminal.desktop", "qterminal");
+    tmp.app("qterminal-drop.desktop", "qterminal --drop");
+    let (code, notes) = (tmp.0.join("my code"), tmp.0.join("notes"));
+    fs::create_dir_all(&code).expect("code");
+    fs::create_dir_all(&notes).expect("notes");
+    let qterminal = App {
+        folders: vec![code.clone(), notes.clone()],
+        ..saved_app(
+            "qterminal.desktop",
+            &tmp.0,
+            &[
+                ("eDP-1", rect(0, 0, 800, 600)),
+                ("eDP-1", rect(900, 0, 800, 600)),
+            ],
+        )
+    };
+    let plan = restore::plan(
+        &snapshot(vec![qterminal]),
+        &tmp.index(),
+        &[monitor("eDP-1", rect(0, 0, 1920, 1080))],
+        &[],
+    );
+    let commands: Vec<Vec<String>> = plan.launches.iter().map(|l| l.command.clone()).collect();
+    let opened_in = |folder: &std::path::Path| {
+        vec![
+            "qterminal".to_string(),
+            format!("--workdir={}", folder.display()),
+        ]
+    };
+    assert_eq!(commands, [opened_in(&code), opened_in(&notes)]);
+}
+
 const PROJECT_A: &str = "main.rs — alpha — Visual Studio Code";
 const PROJECT_B: &str = "notes.md — beta — Visual Studio Code";
 

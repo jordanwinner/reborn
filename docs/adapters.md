@@ -22,6 +22,7 @@ On restore, the terminal is started once per saved window, each time with the op
 | `org.gnome.Ptyxis.desktop` | `--working-directory=` | Ptyxis |
 | `org.gnome.Terminal.desktop` | `--working-directory=` | GNOME Terminal |
 | `org.kde.konsole.desktop` | `--workdir=` | Konsole |
+| `qterminal.desktop` | `--workdir=` | QTerminal |
 | `xfce4-terminal.desktop` | `--working-directory=` | Xfce Terminal |
 
 What runs in the shell (an editor, a build, an SSH session) is not started again: running it twice could do harm.
