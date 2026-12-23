@@ -192,9 +192,9 @@ fn list_and_dry_run_escape_control_characters_in_saved_names_and_paths() {
             !text.contains('\x1b'),
             "terminal escape reached output: {text:?}"
         );
-        assert!(text.contains("work\\x1b[31m"), "{text:?}");
+        assert!(text.contains("work\\u{1b}[31m"), "{text:?}");
     }
-    assert!(stdout(&home.reborn(&["list"])).contains("probe\\x1b[31m"));
+    assert!(stdout(&home.reborn(&["list"])).contains("probe\\u{1b}[31m"));
 }
 
 #[test]
