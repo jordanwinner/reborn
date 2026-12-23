@@ -1,4 +1,5 @@
-use std::fs;
+use std::fs::{self, Permissions};
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -236,6 +237,29 @@ fn unknown_windows_find_nothing_and_missing_directories_are_skipped() {
         None,
         "nothing installed, nothing found"
     );
+}
+
+#[test]
+fn an_entry_that_cannot_be_read_does_not_hide_the_others() {
+    let tmp = TempDir::new();
+    let sys = tmp.apps("sys");
+    entry(&sys, "private.desktop", "Name=Private\nExec=private");
+    fs::set_permissions(sys.join("private.desktop"), Permissions::from_mode(0o000))
+        .expect("unreadable entry");
+    symlink(tmp.0.join("gone"), sys.join("dangling.desktop")).expect("dangling link");
+    fs::write(
+        sys.join("latin1.desktop"),
+        b"[Desktop Entry]\nType=Application\nName=\xe9diteur\nExec=latin1\n",
+    )
+    .expect("entry in Latin-1");
+    entry(&sys, "readable.desktop", "Name=Readable\nExec=readable");
+    let index = Index::load(&[sys]).expect("one bad entry is not the end of the index");
+    assert_eq!(
+        found_id(&index, &["readable"], None).as_deref(),
+        Some("readable.desktop")
+    );
+    assert_eq!(found_id(&index, &["dangling"], None), None);
+    assert_eq!(found_id(&index, &["latin1"], None), None);
 }
 
 #[test]
