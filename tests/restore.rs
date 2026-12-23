@@ -508,6 +508,37 @@ fn a_terminal_comes_back_once_per_window_each_in_its_folder() {
     assert_eq!(plan.launches[1].windows, [placed(rect(100, 0, 800, 600))]);
 }
 
+#[test]
+fn mate_terminal_comes_back_in_its_folder() {
+    let tmp = TempDir::new();
+    tmp.app("mate-terminal.desktop", "mate-terminal");
+    let work = tmp.0.join("work");
+    fs::create_dir_all(&work).expect("work");
+    let mate = App {
+        folders: vec![work.clone()],
+        ..saved_app(
+            "mate-terminal.desktop",
+            &tmp.0,
+            &[("eDP-1", rect(0, 0, 800, 600))],
+        )
+    };
+    let plan = restore::plan(
+        &snapshot(vec![mate]),
+        &tmp.index(),
+        &[monitor("eDP-1", rect(0, 0, 1920, 1080))],
+        &[],
+    );
+    assert_eq!(plan.launches.len(), 1);
+    assert_eq!(
+        plan.launches[0].command,
+        vec![
+            "mate-terminal".to_string(),
+            format!("--working-directory={}", work.display()),
+        ],
+        "mate-terminal opens in the saved shell folder"
+    );
+}
+
 const PROJECT_A: &str = "main.rs — alpha — Visual Studio Code";
 const PROJECT_B: &str = "notes.md — beta — Visual Studio Code";
 

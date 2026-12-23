@@ -16,6 +16,7 @@ On restore, the terminal is started once per saved window, each time with the op
 | `com.mitchellh.ghostty.desktop` | `--working-directory=` | Ghostty |
 | `foot.desktop` | `--working-directory=` | foot |
 | `kitty.desktop` | `--directory=` | kitty |
+| `mate-terminal.desktop` | `--working-directory=` | MATE Terminal |
 | `org.codeberg.dnkl.foot.desktop` | `--working-directory=` | foot, newer entry |
 | `org.gnome.Console.desktop` | `--working-directory=` | GNOME Console |
 | `org.gnome.Ptyxis.desktop` | `--working-directory=` | Ptyxis |
