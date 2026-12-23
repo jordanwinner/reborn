@@ -63,7 +63,10 @@ reborn list                # las aplicaciones de la última instantánea
 reborn restore --dry-run   # qué iniciaría una restauración y dónde pondría cada ventana
 reborn restore             # restaurar ahora la última instantánea
 reborn forget              # borrar las instantáneas, el registro de restauración y la cuarentena
+reborn update              # actualizar reborn si hay una versión más reciente, después de preguntarte
 ```
+
+Para que la pregunta aparezca sola, en el primer terminal que abras después de cada arranque del equipo, ejecuta una vez `reborn update --on` (bash y zsh). `reborn update --off` lo detiene. reborn sigue sin tocar la red: lee lo que APT o DNF ya saben, y son ellos los que instalan la actualización, con `sudo`, solo si dices que sí.
 
 Si el equipo vuelve a caer mientras se está restaurando una aplicación, esa aplicación se pone en cuarentena. No se vuelve a restaurar hasta que ejecutes `reborn forget`.
 
