@@ -17,5 +17,6 @@ pub mod snapshot;
 pub mod store;
 pub mod sway;
 pub mod terminal;
+pub mod update;
 pub mod wlroots;
 pub mod x11;

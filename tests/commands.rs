@@ -118,6 +118,7 @@ fn help_lists_every_command() {
         "restore [--dry-run]",
         "forget",
         "end",
+        "update [--once | --on | --off]",
         "banner",
     ] {
         assert!(help.contains(command), "{command} is documented:\n{help}");

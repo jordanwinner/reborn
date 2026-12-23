@@ -59,6 +59,7 @@ fn the_uninstall_guide_covers_every_package_and_what_stays_at_home() {
         "systemctl --user disable --now reborn.service",
         "gnome-extensions disable reborn@pro1gramer-hic.github.io",
         "rm -rf ~/.local/state/reborn",
+        "reborn update --off",
     ] {
         assert!(
             guide.contains(needed),
@@ -103,7 +104,15 @@ fn the_readme_tells_how_to_install_on_fedora() {
 #[test]
 fn the_readme_shows_every_command() {
     let readme = root_file("README.md");
-    for command in ["status", "list", "restore --dry-run", "restore", "forget"] {
+    for command in [
+        "status",
+        "list",
+        "restore --dry-run",
+        "restore",
+        "forget",
+        "update",
+        "update --on",
+    ] {
         assert!(
             readme.contains(&format!("reborn {command}")),
             "the README shows `reborn {command}`"

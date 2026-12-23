@@ -18,6 +18,7 @@ use crate::restore::{self, Assigner, Journal, Launch, Skipped};
 use crate::session::{self, Previous, Session};
 use crate::snapshot::Snapshot;
 use crate::store::Store;
+use crate::update::{self, Package};
 use crate::wlroots;
 
 const USAGE: &str = "Usage: reborn <command>
@@ -31,6 +32,10 @@ Commands:
   restore [--dry-run]  restore the last snapshot now, or only show what would happen
   forget               erase the snapshots, the restore journal and the quarantine
   end                  mark the session as ended properly, at logout or shutdown
+  update [--once | --on | --off]
+                       update reborn if there is a newer version, after asking;
+                       --on asks by itself in the first terminal after each start of the
+                       machine (--once is what that terminal runs), --off no longer does
   banner               show the REBORN banner
 
 Options:
@@ -50,6 +55,7 @@ const ROOT: u32 = 0;
 struct Paths {
     lock: PathBuf,
     welcomed: PathBuf,
+    asked: PathBuf,
     snapshots: PathBuf,
     marker: PathBuf,
     journal: PathBuf,
@@ -70,6 +76,7 @@ impl Paths {
         Ok(Self {
             lock: state.join("daemon.lock"),
             welcomed: state.join("welcomed"),
+            asked: state.join("asked"),
             snapshots: state.join("snapshots"),
             marker: state.join("session.json"),
             journal: state.join("restore.json"),
@@ -167,7 +174,7 @@ pub fn main(args: &[String]) -> ExitCode {
         eprintln!("reborn: never run as root; reborn saves and restores the session of a user");
         return ExitCode::FAILURE;
     }
-    if !matches!(args.first(), Some(&("daemon" | "banner"))) {
+    if !matches!(args.first(), Some(&("daemon" | "banner" | "update"))) {
         if let Ok(paths) = Paths::from_env() {
             banner::welcome(&paths.welcomed);
         }
@@ -197,6 +204,10 @@ fn run(args: &[&str]) -> ExitCode {
         ["restore", "--dry-run"] => Paths::from_env().and_then(|p| dry_run(&p)),
         ["forget"] => Paths::from_env().and_then(|p| forget(&p)),
         ["end"] => Paths::from_env().and_then(|p| end(&p)),
+        ["update"] => update_now(),
+        ["update", "--once"] => Paths::from_env().and_then(|p| update_once(&p)),
+        ["update", "--on"] => ask_at_start(true),
+        ["update", "--off"] => ask_at_start(false),
         _ => {
             eprint!("reborn: unknown argument: {}\n\n{USAGE}", args.join(" "));
             return ExitCode::from(2);
@@ -314,6 +325,54 @@ fn forget(paths: &Paths) -> Result<(), String> {
 
 fn end(paths: &Paths) -> Result<(), String> {
     Session::new(&paths.marker).end().map_err(text)
+}
+
+fn update_now() -> Result<(), String> {
+    let package = Package::find()
+        .ok_or("neither APT nor DNF installed reborn: update it the way you installed it")?;
+    if !package.offer().map_err(text)? {
+        println!("no newer version of reborn is known to the package manager");
+    }
+    Ok(())
+}
+
+/// Offers an update in the first terminal opened since the machine started. The others,
+/// even those reborn brings back at the same moment, stay silent.
+fn update_once(paths: &Paths) -> Result<(), String> {
+    if !update::in_terminal() {
+        return Ok(());
+    }
+    let boot = session::boot_id().map_err(text)?;
+    let Some(asking) = lock(&paths.asked).map_err(text)? else {
+        return Ok(());
+    };
+    if fs::read_to_string(&paths.asked).is_ok_and(|asked| asked == boot) {
+        return Ok(());
+    }
+    fs::write(&paths.asked, boot).map_err(text)?;
+    drop(asking);
+    if let Some(package) = Package::find() {
+        package.offer().map_err(text)?;
+    }
+    Ok(())
+}
+
+fn ask_at_start(on: bool) -> Result<(), String> {
+    let home = std::env::var_os("HOME").ok_or("HOME is not set")?;
+    let shell = std::env::var("SHELL").unwrap_or_default();
+    let zdotdir = std::env::var_os("ZDOTDIR").map(PathBuf::from);
+    let file = update::shell_file(&shell, Path::new(&home), zdotdir.as_deref())?;
+    update::ask_at_start(&file, on).map_err(text)?;
+    if on {
+        println!(
+            "The first terminal after each start of the machine will offer the updates of reborn \
+             (one line added to {}). To stop: reborn update --off",
+            file.display()
+        );
+    } else {
+        println!("Terminals no longer offer the updates of reborn.");
+    }
+    Ok(())
 }
 
 fn restore_now(paths: &Paths) -> Result<(), String> {

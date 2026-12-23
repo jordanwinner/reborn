@@ -65,7 +65,10 @@ reborn list                # the applications of the last snapshot
 reborn restore --dry-run   # what a restore would start, and where it would put each window
 reborn restore             # restore the last snapshot now
 reborn forget              # erase the snapshots, the restore journal and the quarantine
+reborn update              # update reborn if there is a newer version, after asking
 ```
+
+To be asked by itself, in the first terminal you open after each start of the machine, run `reborn update --on` once (bash and zsh). `reborn update --off` stops it. reborn itself still never touches the network: it reads what APT or DNF already knows, and they install the update, with `sudo`, only if you say yes.
 
 If the machine goes down again while an application is being restored, that application is put in quarantine. It is not restored any more, until `reborn forget`.
 
